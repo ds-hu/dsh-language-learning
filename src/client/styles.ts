@@ -2,12 +2,16 @@ export const PLUGIN_STYLES = `
 /* @ds-hu/dsh-language-learning — Material 3 Expressive over DSH theme tokens */
 .ll-root {
   --ll-accent: var(--dsw-alias-state-business-primary, #4176e6);
+  --ll-accent-fg: color-mix(in srgb, var(--ll-accent) 82%, #000);
   --ll-accent-soft: color-mix(in srgb, var(--ll-accent) 13%, transparent);
   --ll-good: var(--dsw-alias-state-success-primary, #22a06b);
+  --ll-good-fg: #146c43;
   --ll-good-soft: color-mix(in srgb, var(--ll-good) 14%, transparent);
   --ll-fair: var(--dsw-alias-state-warn-primary, #d99b26);
+  --ll-fair-fg: #8f5c00;
   --ll-fair-soft: color-mix(in srgb, var(--ll-fair) 16%, transparent);
   --ll-poor: var(--dsw-alias-state-error-primary, #d94848);
+  --ll-poor-fg: #b42318;
   --ll-poor-soft: color-mix(in srgb, var(--ll-poor) 14%, transparent);
   --ll-surface: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base));
   --ll-surface-alt: var(--dsw-alias-card-fill, color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--dsw-alias-bg-base)));
@@ -21,6 +25,7 @@ export const PLUGIN_STYLES = `
   --ll-r-md: var(--dsw-radius-md, 12px);
   --ll-r-sm: var(--dsw-radius-sm, 8px);
 
+  container-type: inline-size;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -34,6 +39,14 @@ export const PLUGIN_STYLES = `
   overflow-x: hidden;
   padding: 12px 14px 24px;
   gap: 12px;
+}
+
+body[data-ds-dark-theme] .ll-root,
+body[data-ds-dark-theme] .ll-settings {
+  --ll-accent-fg: #8bb0ff;
+  --ll-good-fg: #56d39c;
+  --ll-fair-fg: #f0bc58;
+  --ll-poor-fg: #ff8080;
 }
 
 .ll-root *, .ll-settings *, .ll-model-menu * {
@@ -733,22 +746,22 @@ export const PLUGIN_STYLES = `
 
 .ll-pill[data-band='good'] {
   background: var(--ll-good-soft);
-  color: var(--ll-good);
+  color: var(--ll-good-fg);
 }
 
 .ll-pill[data-band='fair'] {
   background: var(--ll-fair-soft);
-  color: var(--ll-fair);
+  color: var(--ll-fair-fg);
 }
 
 .ll-pill[data-band='poor'] {
   background: var(--ll-poor-soft);
-  color: var(--ll-poor);
+  color: var(--ll-poor-fg);
 }
 
 .ll-pill[data-band='accent'] {
   background: var(--ll-accent-soft);
-  color: var(--ll-accent);
+  color: var(--ll-accent-fg);
 }
 
 /* Score ring */
@@ -787,7 +800,7 @@ export const PLUGIN_STYLES = `
 
 .ll-diff-del {
   background: var(--ll-poor-soft);
-  color: var(--ll-poor);
+  color: var(--ll-poor-fg);
   text-decoration: line-through;
   border-radius: 4px;
   padding: 0 2px;
@@ -795,7 +808,7 @@ export const PLUGIN_STYLES = `
 
 .ll-diff-ins {
   background: var(--ll-good-soft);
-  color: var(--ll-good);
+  color: var(--ll-good-fg);
   border-radius: 4px;
   padding: 0 2px;
   font-weight: 500;
@@ -928,17 +941,17 @@ export const PLUGIN_STYLES = `
 
 .ll-word-chip[data-band='good'] {
   background: var(--ll-good-soft);
-  color: var(--ll-good);
+  color: var(--ll-good-fg);
 }
 
 .ll-word-chip[data-band='fair'] {
   background: var(--ll-fair-soft);
-  color: var(--ll-fair);
+  color: var(--ll-fair-fg);
 }
 
 .ll-word-chip[data-band='poor'] {
   background: var(--ll-poor-soft);
-  color: var(--ll-poor);
+  color: var(--ll-poor-fg);
 }
 
 .ll-word-chip[data-error='Omission'] {
@@ -961,13 +974,14 @@ export const PLUGIN_STYLES = `
 
 .ll-word-prosody-dot {
   position: absolute;
-  bottom: -2px;
+  bottom: -2.5px;
   left: 50%;
   transform: translateX(-50%);
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--ll-fair);
+  box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-base);
 }
 
 /* Drill-down drawer */
@@ -1002,9 +1016,9 @@ export const PLUGIN_STYLES = `
   cursor: pointer;
 }
 
-.ll-phoneme-chip[data-band='good'] { background: var(--ll-good-soft); color: var(--ll-good); border-color: transparent; }
-.ll-phoneme-chip[data-band='fair'] { background: var(--ll-fair-soft); color: var(--ll-fair); border-color: transparent; }
-.ll-phoneme-chip[data-band='poor'] { background: var(--ll-poor-soft); color: var(--ll-poor); border-color: transparent; }
+.ll-phoneme-chip[data-band='good'] { background: var(--ll-good-soft); color: var(--ll-good-fg); border-color: transparent; }
+.ll-phoneme-chip[data-band='fair'] { background: var(--ll-fair-soft); color: var(--ll-fair-fg); border-color: transparent; }
+.ll-phoneme-chip[data-band='poor'] { background: var(--ll-poor-soft); color: var(--ll-poor-fg); border-color: transparent; }
 .ll-phoneme-chip[data-selected='true'] { border-color: var(--dsw-alias-label-primary); }
 
 /* Shadowing card */
@@ -1016,6 +1030,10 @@ export const PLUGIN_STYLES = `
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.ll-shadow-card .ll-accordion {
+  background: var(--dsw-alias-bg-base);
 }
 
 .ll-shadow-head {
@@ -1071,10 +1089,16 @@ export const PLUGIN_STYLES = `
 /* Settings page */
 .ll-settings {
   --ll-accent: var(--dsw-alias-state-business-primary, #4176e6);
+  --ll-accent-fg: color-mix(in srgb, var(--ll-accent) 82%, #000);
   --ll-accent-soft: color-mix(in srgb, var(--ll-accent) 13%, transparent);
   --ll-good: var(--dsw-alias-state-success-primary, #22a06b);
+  --ll-good-fg: #146c43;
   --ll-good-soft: color-mix(in srgb, var(--ll-good) 14%, transparent);
+  --ll-fair: var(--dsw-alias-state-warn-primary, #d99b26);
+  --ll-fair-fg: #8f5c00;
+  --ll-fair-soft: color-mix(in srgb, var(--ll-fair) 16%, transparent);
   --ll-poor: var(--dsw-alias-state-error-primary, #d94848);
+  --ll-poor-fg: #b42318;
   --ll-poor-soft: color-mix(in srgb, var(--ll-poor) 14%, transparent);
   --ll-surface-alt: var(--dsw-alias-card-fill, color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--dsw-alias-bg-base)));
   --ll-border: var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
@@ -1205,8 +1229,14 @@ export const PLUGIN_STYLES = `
   gap: 12px;
 }
 
+@container (max-width: 500px) {
+  .ll-pron-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 560px) {
-  .ll-grid-2, .ll-pron-metrics {
+  .ll-grid-2 {
     grid-template-columns: 1fr;
   }
 }
@@ -1289,7 +1319,15 @@ export const PLUGIN_STYLES = `
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ll-root *, .ll-settings *, .ll-model-menu * {
+  body[data-ds-dark-theme] .ll-root,
+body[data-ds-dark-theme] .ll-settings {
+  --ll-accent-fg: #8bb0ff;
+  --ll-good-fg: #56d39c;
+  --ll-fair-fg: #f0bc58;
+  --ll-poor-fg: #ff8080;
+}
+
+.ll-root *, .ll-settings *, .ll-model-menu * {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }

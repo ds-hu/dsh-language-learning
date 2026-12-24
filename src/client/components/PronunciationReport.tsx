@@ -181,6 +181,7 @@ export function PronunciationReport({
             <span><span className="ll-legend-dot" style={{ background: 'var(--ll-good)' }} />{t('report.pronLegendGood')}</span>
             <span><span className="ll-legend-dot" style={{ background: 'var(--ll-fair)' }} />{t('report.pronLegendFair')}</span>
             <span><span className="ll-legend-dot" style={{ background: 'var(--ll-poor)' }} />{t('report.pronLegendPoor')}</span>
+            <span><span className="ll-legend-dot" style={{ background: 'var(--ll-fair)' }} />{t('report.pronLegendProsody')}</span>
           </div>
 
           <div className="ll-word-grid">

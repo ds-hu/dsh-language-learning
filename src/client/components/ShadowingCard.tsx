@@ -35,7 +35,8 @@ export function ShadowingCard({
   const [ttsFallbackNote, setTtsFallbackNote] = useState(false)
   const [recording, setRecording] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
-  const [openAttemptId, setOpenAttemptId] = useState<string | null>(null)
+  const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const audioUrlRef = useRef<string | null>(null)
   const recorderRef = useRef<AudioRecorder | null>(null)
@@ -159,7 +160,7 @@ export function ShadowingCard({
   }
 
   const latestAttempt = attempts[attempts.length - 1]
-  const activeAttempt = (openAttemptId ? attempts.find(a => a.id === openAttemptId) : latestAttempt) ?? latestAttempt
+  const activeAttempt = (selectedAttemptId ? attempts.find(a => a.id === selectedAttemptId) : latestAttempt) ?? latestAttempt
 
   return (
     <section className="ll-shadow-card">
@@ -221,7 +222,7 @@ export function ShadowingCard({
           <div className="ll-hint">{t('shadow.attempts', { n: attempts.length })}</div>
           <div className="ll-attempt-strip">
             {attempts.map((att, idx) => {
-              const selected = activeAttempt?.id === att.id
+              const selected = attempts.length > 1 && activeAttempt?.id === att.id
               return (
                 <button
                   key={att.id}
@@ -229,10 +230,13 @@ export function ShadowingCard({
                   className="ll-pill"
                   data-band={scoreBand(att.result.pronScore)}
                   style={{
-                    border: selected ? '1px solid var(--dsw-alias-label-primary)' : '1px solid transparent',
+                    border: selected ? '1px solid var(--ll-accent)' : '1px solid transparent',
                     cursor: 'pointer',
                   }}
-                  onClick={() => setOpenAttemptId(att.id)}
+                  onClick={() => {
+                    setSelectedAttemptId(att.id)
+                    setReportOpen(true)
+                  }}
                 >
                   {t('shadow.attemptLabel', { n: idx + 1 })} · {Math.round(att.result.pronScore)}
                   {att.deltaPronScore !== undefined && att.deltaPronScore !== 0
@@ -248,8 +252,8 @@ export function ShadowingCard({
               result={activeAttempt.result}
               audioUrl={activeAttempt.audioUrl}
               deltaPronScore={activeAttempt.deltaPronScore}
-              open={openAttemptId === activeAttempt.id}
-              onToggle={() => setOpenAttemptId(openAttemptId === activeAttempt.id ? null : activeAttempt.id)}
+              open={reportOpen}
+              onToggle={() => setReportOpen(o => !o)}
               title={`${t('shadow.title')} · ${t('shadow.attemptLabel', { n: attempts.findIndex(a => a.id === activeAttempt.id) + 1 })}`}
               t={t}
             />

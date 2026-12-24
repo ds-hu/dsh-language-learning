@@ -25,6 +25,7 @@ import {
   testAzureConnection,
 } from '../api.ts'
 import type { TranslateFn } from '../locales.ts'
+import { notifyConfigUpdated } from '../config-events.ts'
 import { readStorage, removeStorage, writeStorage } from '../storage.ts'
 
 export interface SettingsSectionProps {
@@ -42,6 +43,8 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
   const [credStatus, setCredStatus] = useState<AzureCredentialStatus>({ configured: false, writable: true })
   const [configWritable, setConfigWritable] = useState(true)
   const [keyInput, setKeyInput] = useState('')
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [keyNotice, setKeyNotice] = useState<{ tone: 'good' | 'error'; text: string } | null>(null)
   const [testNotice, setTestNotice] = useState<{ tone: 'good' | 'error'; text: string } | null>(null)
   const [testing, setTesting] = useState(false)
@@ -79,6 +82,7 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
 
   const patch = <K extends keyof LanguageLearningConfig>(key: K, value: LanguageLearningConfig[K]): void => {
     setConfig(prev => ({ ...prev, [key]: value }))
+    setDirty(true)
     setSaveState('idle')
     setResetHint(false)
   }
@@ -91,7 +95,9 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
       setConfig(res.config)
       setCredStatus(res.credentialStatus)
       setConfigWritable(res.configWritable)
+      setDirty(false)
       setSaveState('saved')
+      notifyConfigUpdated()
     } catch (error) {
       setSaveState('error')
       setSaveError(error instanceof Error ? error.message : String(error))
@@ -105,7 +111,9 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
       const res = await saveAzureKey(keyInput.trim())
       setCredStatus(res.credentialStatus)
       setKeyInput('')
+      setConfirmClear(false)
       setKeyNotice({ tone: 'good', text: t('settings.azure.keySaved') })
+      notifyConfigUpdated()
     } catch (error) {
       setKeyNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
     }
@@ -116,7 +124,9 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
     try {
       const res = await clearAzureKey()
       setCredStatus(res.credentialStatus)
+      setConfirmClear(false)
       setKeyNotice({ tone: 'good', text: t('settings.azure.keyCleared') })
+      notifyConfigUpdated()
     } catch (error) {
       setKeyNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
     }
@@ -198,14 +208,34 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
                 {t('settings.azure.keySave')}
               </button>
               {credStatus.configured ? (
-                <button
-                  type="button"
-                  className="ll-btn ll-btn-danger"
-                  disabled={!credStatus.writable}
-                  onClick={() => void handleClearKey()}
-                >
-                  {t('settings.azure.keyClear')}
-                </button>
+                confirmClear ? (
+                  <>
+                    <button
+                      type="button"
+                      className="ll-btn ll-btn-danger"
+                      disabled={!credStatus.writable}
+                      onClick={() => void handleClearKey()}
+                    >
+                      {t('settings.azure.keyClearConfirm')}
+                    </button>
+                    <button
+                      type="button"
+                      className="ll-btn"
+                      onClick={() => setConfirmClear(false)}
+                    >
+                      {t('action.cancel')}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="ll-btn ll-btn-danger"
+                    disabled={!credStatus.writable}
+                    onClick={() => setConfirmClear(true)}
+                  >
+                    {t('settings.azure.keyClear')}
+                  </button>
+                )
               ) : null}
             </div>
             <p className="ll-field-hint">{t('settings.azure.keyHint')}</p>
@@ -297,13 +327,14 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
           </div>
 
           <div className="ll-field-row">
-            <div>
-              <div className="ll-field-label">{t('settings.azure.prosody')}</div>
+            <div style={{ cursor: 'pointer' }} onClick={() => patch('enableProsody', !config.enableProsody)}>
+              <div id="ll-lbl-prosody" className="ll-field-label">{t('settings.azure.prosody')}</div>
               <p className="ll-field-hint">{t('settings.azure.prosodyHint')}</p>
             </div>
             <button
               type="button"
               role="switch"
+              aria-labelledby="ll-lbl-prosody"
               aria-checked={config.enableProsody}
               className="ll-switch"
               onClick={() => patch('enableProsody', !config.enableProsody)}
@@ -311,13 +342,14 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
           </div>
 
           <div className="ll-field-row">
-            <div>
-              <div className="ll-field-label">{t('settings.azure.tts')}</div>
+            <div style={{ cursor: 'pointer' }} onClick={() => patch('ttsEnabled', !config.ttsEnabled)}>
+              <div id="ll-lbl-tts" className="ll-field-label">{t('settings.azure.tts')}</div>
               <p className="ll-field-hint">{t('settings.azure.ttsHint')}</p>
             </div>
             <button
               type="button"
               role="switch"
+              aria-labelledby="ll-lbl-tts"
               aria-checked={config.ttsEnabled}
               className="ll-switch"
               onClick={() => patch('ttsEnabled', !config.ttsEnabled)}
@@ -400,13 +432,14 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
           </div>
 
           <div className="ll-field-row">
-            <div>
-              <div className="ll-field-label">{t('settings.prompt.includeCefr')}</div>
+            <div style={{ cursor: 'pointer' }} onClick={() => patch('includeCefr', !config.includeCefr)}>
+              <div id="ll-lbl-cefr" className="ll-field-label">{t('settings.prompt.includeCefr')}</div>
               <p className="ll-field-hint">{t('settings.prompt.includeCefrHint')}</p>
             </div>
             <button
               type="button"
               role="switch"
+              aria-labelledby="ll-lbl-cefr"
               aria-checked={config.includeCefr}
               className="ll-switch"
               onClick={() => patch('includeCefr', !config.includeCefr)}
@@ -414,13 +447,14 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
           </div>
 
           <div className="ll-field-row">
-            <div>
-              <div className="ll-field-label">{t('settings.prompt.includeVocab')}</div>
+            <div style={{ cursor: 'pointer' }} onClick={() => patch('includeVocab', !config.includeVocab)}>
+              <div id="ll-lbl-vocab" className="ll-field-label">{t('settings.prompt.includeVocab')}</div>
               <p className="ll-field-hint">{t('settings.prompt.includeVocabHint')}</p>
             </div>
             <button
               type="button"
               role="switch"
+              aria-labelledby="ll-lbl-vocab"
               aria-checked={config.includeVocab}
               className="ll-switch"
               onClick={() => patch('includeVocab', !config.includeVocab)}
@@ -529,6 +563,9 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
       ) : null}
 
       <div className="ll-settings-footer">
+        {dirty && saveState === 'idle' ? (
+          <span className="ll-pill" data-band="fair">{t('settings.unsaved')}</span>
+        ) : null}
         {saveState === 'saved' ? <span className="ll-pill" data-band="good">{t('settings.saved')}</span> : null}
         {saveState === 'error' ? (
           <span className="ll-pill" data-band="poor">{t('settings.saveFailed', { message: saveError })}</span>

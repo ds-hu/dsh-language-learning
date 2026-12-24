@@ -11,9 +11,10 @@ import type {
 } from '../../shared/types.ts'
 import { assessSpeech, fetchConfig, streamPolish, transcribeAudio } from '../api.ts'
 import { AudioRecorder, RecordingError } from '../audio.ts'
-import { CopyIcon, KeyboardIcon, MicIcon, SettingsIcon, UndoIcon } from '../icons.tsx'
+import { CloseIcon, CopyIcon, KeyboardIcon, MicIcon, SettingsIcon, UndoIcon } from '../icons.tsx'
 import type { TranslateFn } from '../locales.ts'
 import type { ClientModelCatalog } from '../model-catalog.ts'
+import { subscribeConfigUpdated } from '../config-events.ts'
 import { readStorage, writeStorage } from '../storage.ts'
 import { ModelPicker } from './ModelPicker.tsx'
 import { PolishReportCard } from './PolishReportCard.tsx'
@@ -92,6 +93,7 @@ export function PracticePanel({
     tone: 'good' | 'warn'
     text: string
     previousDraft?: string
+    insertedDraft?: string
   } | null>(null)
   const [copiedFlash, setCopiedFlash] = useState(false)
 
@@ -101,19 +103,37 @@ export function PracticePanel({
   const startedAtRef = useRef<number>(0)
   const stopVoiceRef = useRef<() => Promise<void>>(async () => undefined)
 
-  // Refresh config & credential status when mounted.
+  // Refresh config & credential status on mount, on Settings updates, and when returning to the tab.
   useEffect(() => {
-    const ctrl = new AbortController()
-    fetchConfig(ctrl.signal)
-      .then((res) => {
-        setConfig(res.config)
-        setCredStatus(res.credentialStatus)
-        if (res.config.inputModeBehavior === 'voice' || res.config.inputModeBehavior === 'text') {
-          setMode(res.config.inputModeBehavior)
-        }
-      })
-      .catch(() => undefined)
-    return () => ctrl.abort()
+    let activeCtrl: AbortController | null = null
+    const refresh = (): void => {
+      activeCtrl?.abort()
+      const ctrl = new AbortController()
+      activeCtrl = ctrl
+      fetchConfig(ctrl.signal)
+        .then((res) => {
+          setConfig(res.config)
+          setCredStatus(res.credentialStatus)
+          if (res.config.inputModeBehavior === 'voice' || res.config.inputModeBehavior === 'text') {
+            setMode(res.config.inputModeBehavior)
+          }
+        })
+        .catch(() => undefined)
+    }
+    refresh()
+    const unsubscribe = subscribeConfigUpdated(refresh)
+    const onFocus = (): void => refresh()
+    const onVis = (): void => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      activeCtrl?.abort()
+      unsubscribe()
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVis)
+    }
   }, [])
 
   // Cleanup active recorder, requests, and object URLs on unmount.
@@ -170,14 +190,16 @@ export function PracticePanel({
     try {
       if (insertMode === 'append' && previousDraft.trim().length > 0) {
         const separator = previousDraft.endsWith('\n') || previousDraft.endsWith(' ') ? '' : '\n'
-        inputActions.setDraft(`${previousDraft}${separator}${polishedText}`)
-        setInsertNotice({ tone: 'good', text: t('status.insertedAppend'), previousDraft })
+        const nextDraft = `${previousDraft}${separator}${polishedText}`
+        inputActions.setDraft(nextDraft)
+        setInsertNotice({ tone: 'good', text: t('status.insertedAppend'), previousDraft, insertedDraft: nextDraft })
       } else {
         inputActions.setDraft(polishedText)
         setInsertNotice({
           tone: 'good',
           text: insertMode === 'append' ? t('status.insertedAppend') : t('status.insertedReplace'),
           previousDraft,
+          insertedDraft: polishedText,
         })
       }
     } catch {
@@ -187,8 +209,16 @@ export function PracticePanel({
 
   const handleUndoInsert = (): void => {
     if (!insertNotice || insertNotice.previousDraft === undefined || !inputActions) return
+    const current = readDraft ? readDraft() : undefined
+    if (insertNotice.insertedDraft !== undefined && current !== undefined && current !== insertNotice.insertedDraft) {
+      setInsertNotice({ tone: 'warn', text: t('status.undoSkipped') })
+      return
+    }
     inputActions.setDraft(insertNotice.previousDraft)
     setInsertNotice({ tone: 'good', text: t('status.undone') })
+    window.setTimeout(() => {
+      setInsertNotice(prev => (prev?.text === t('status.undone') ? null : prev))
+    }, 3000)
   }
 
   const handleCopy = (text: string): void => {
@@ -377,6 +407,9 @@ export function PracticePanel({
     if (!trimmed) return
     setErrorMsg(null)
     setInsertNotice(null)
+    setPronResult(null)
+    setPronAudioUrl(undefined)
+    setPronOpen(false)
     setShadowAttempts([])
 
     opAbortRef.current?.abort()
@@ -528,6 +561,9 @@ export function PracticePanel({
       {errorMsg ? (
         <div className="ll-notice" data-tone="error">
           <span>{errorMsg}</span>
+          <button type="button" className="ll-btn ll-btn-sm" aria-label={t('action.cancel')} onClick={() => setErrorMsg(null)}>
+            <CloseIcon size={13} />
+          </button>
         </div>
       ) : null}
 
@@ -547,6 +583,9 @@ export function PracticePanel({
                 {copiedFlash ? t('action.copied') : t('action.copy')}
               </button>
             ) : null}
+            <button type="button" className="ll-btn ll-btn-sm" aria-label={t('action.cancel')} onClick={() => setInsertNotice(null)}>
+              <CloseIcon size={13} />
+            </button>
           </div>
         </div>
       ) : null}
