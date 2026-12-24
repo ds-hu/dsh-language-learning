@@ -163,6 +163,7 @@ export function normalizeOpenPronounceResult(
 
     for (let i = 0; i < diffWords.length; i++) {
       const w = diffWords[i]
+      if (!w) continue
       const err = (typeof w.position === 'number' ? errorByPos.get(w.position) : undefined) ?? w
       const startMs = secToMs(w.start)
       const endMs = secToMs(w.end)
