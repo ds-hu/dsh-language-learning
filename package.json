@@ -1,7 +1,7 @@
 {
   "name": "@ds-hu/dsh-language-learning",
-  "version": "0.1.0",
-  "description": "Language learning plugin for DeepSeek Harness: grammar, vocabulary, writing, speaking & listening (Phase 1: writing polish & Azure pronunciation assessment).",
+  "version": "0.2.0",
+  "description": "Language learning plugin for DeepSeek Harness: grammar, vocabulary, writing, speaking & listening (multi-engine pronunciation scoring, local service manager & variable translation/polish prompt).",
   "type": "module",
   "publishConfig": {
     "access": "public"
