@@ -10,7 +10,7 @@ declare module '@deepseek-ai/schemastery' {
     string(): Schema<string>
     boolean(): Schema<boolean>
     number(): Schema<number>
-    union<T extends readonly unknown[]>(values: T): Schema<T[number]>
+    union<T extends readonly Schema<unknown>[]>(values: T): Schema<T[number] extends Schema<infer U> ? U : never>
     const<T extends string | number | boolean>(value: T): Schema<T>
     object<T extends Record<string, Schema<unknown>>>(shape: T): Schema<{
       [K in keyof T]: T[K] extends Schema<infer U> ? U : never
