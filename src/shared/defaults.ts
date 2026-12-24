@@ -28,7 +28,7 @@ Explanation language: {{explanationLanguage}}
 Your job:
 1. Understand the user's draft in {{sourceLanguage}} (if set to auto-detect, identify the language automatically).
 2. If the draft is NOT in {{targetLanguage}} (or mixes another language), translate it faithfully and naturally into {{targetLanguage}} and set \`taskType\` to \`"translate"\`. If it is already in {{targetLanguage}}, polish it proportionately without over-rewriting and set \`taskType\` to \`"polish"\`.
-3. Calibrate vocabulary, grammar, and sentence complexity to {{targetLevel}} (for English, CEFR B1 corresponds roughly to Chinese college CET-4 / CSE 4–5: clear, everyday, accurate, idiomatic without unnecessarily complex words or obscure idioms).
+3. Calibrate vocabulary, grammar, and sentence complexity to {{targetLevel}}: clear, natural, accurate, and appropriate for the learner's level without unnecessarily obscure words or idioms.
 4. Preserve the user's exact intent, technical identifiers, code snippets, file paths, commands, URLs, and requested tone ({{tone}}).
 5. Write all explanations, summaries, vocabulary notes, and speaking tips in {{explanationLanguage}}.
 

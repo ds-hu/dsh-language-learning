@@ -1477,10 +1477,10 @@ body[data-ds-dark-theme] .ll-settings {
 
 .ll-target-popover {
   position: absolute;
-  bottom: calc(100% + 8px);
+  top: calc(100% + 8px);
   left: 0;
   z-index: 40;
-  width: min(260px, calc(100vw - 40px));
+  width: min(268px, calc(100vw - 40px));
   display: flex;
   flex-direction: column;
   gap: 10px;

@@ -818,18 +818,32 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
             </div>
           </div>
 
-          <div className="ll-field">
-            <label className="ll-field-label" htmlFor="ll-exp-lang">{t('settings.prompt.explanationLang')}</label>
-            <select
-              id="ll-exp-lang"
-              className="ll-select"
-              style={{ maxWidth: 240 }}
-              value={config.explanationLanguage}
-              onChange={e => patch('explanationLanguage', e.target.value as ExplanationLanguage)}
-            >
-              <option value="zh-CN">简体中文</option>
-              <option value="en">English</option>
-            </select>
+          <div className="ll-grid-2">
+            <div className="ll-field">
+              <label className="ll-field-label" htmlFor="ll-exp-lang">{t('settings.prompt.explanationLang')}</label>
+              <select
+                id="ll-exp-lang"
+                className="ll-select"
+                value={config.explanationLanguage}
+                onChange={e => patch('explanationLanguage', e.target.value as ExplanationLanguage)}
+              >
+                <option value="zh-CN">简体中文</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+
+            <div className="ll-field">
+              <label className="ll-field-label" htmlFor="ll-max-steps">{t('settings.prompt.maxSteps')}</label>
+              <input
+                id="ll-max-steps"
+                type="number"
+                className="ll-input"
+                min={1}
+                max={8}
+                value={config.maxToolSteps}
+                onChange={e => patch('maxToolSteps', Math.max(1, Math.min(8, Number(e.target.value) || 4)))}
+              />
+            </div>
           </div>
 
           <div className="ll-field">
@@ -914,20 +928,6 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
               aria-checked={config.includeVocab}
               className="ll-switch"
               onClick={() => patch('includeVocab', !config.includeVocab)}
-            />
-          </div>
-
-          <div className="ll-field">
-            <label className="ll-field-label" htmlFor="ll-max-steps">{t('settings.prompt.maxSteps')}</label>
-            <input
-              id="ll-max-steps"
-              type="number"
-              className="ll-input"
-              style={{ maxWidth: 120 }}
-              min={1}
-              max={8}
-              value={config.maxToolSteps}
-              onChange={e => patch('maxToolSteps', Math.max(1, Math.min(8, Number(e.target.value) || 4)))}
             />
           </div>
         </div>

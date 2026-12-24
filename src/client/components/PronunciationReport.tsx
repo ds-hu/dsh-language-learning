@@ -18,7 +18,7 @@ export interface PronunciationReportProps {
 const PROVIDER_BADGE: Record<SpeechProviderId, string> = {
   azure: 'Azure',
   openpronounce: 'OpenPronounce',
-  'openpronounce-distilled': 'OpenPronounce · 蒸馏',
+  'openpronounce-distilled': 'OP · 蒸馏',
   pronunciada: 'Pronunciada',
 }
 
