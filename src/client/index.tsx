@@ -144,10 +144,10 @@ export function apply(ctx: ClientContextLike): void {
 
   function PracticeTabTitle() {
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <>
         <TabGlyphIcon size={14} />
-        <span>{t('tab.title')}</span>
-      </span>
+        {t('tab.title')}
+      </>
     )
   }
 

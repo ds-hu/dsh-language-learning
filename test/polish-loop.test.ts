@@ -22,6 +22,11 @@ test('runPolishLoop renders translation prompt variables and preserves taskType 
         return {
           config: cfg,
           stream(options) {
+            // Enforce DSH dsh-llm's callConfigEquals invariant before adapter dispatch.
+            assert.equal(options.provider, cfg.provider)
+            assert.equal(options.model, cfg.model)
+            assert.equal(options.reasoningEffort, cfg.reasoningEffort)
+            assert.equal(options.temperature, cfg.temperature)
             step += 1
             if (step === 1) {
               const msgs = options.messages as Array<{ role: string; content: Array<{ text?: string }> }>

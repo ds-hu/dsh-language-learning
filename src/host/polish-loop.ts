@@ -58,6 +58,7 @@ export interface LlmCallConfigLike {
   provider: string
   model: string
   reasoningEffort?: string
+  temperature?: number
 }
 
 export interface PreparedCallLike {
@@ -205,6 +206,7 @@ export async function runPolishLoop(input: RunPolishLoopInput): Promise<PolishRe
     const callConfig: LlmCallConfigLike = {
       provider: input.provider,
       model: input.model,
+      temperature: 0.3,
       ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
     }
 
@@ -213,7 +215,6 @@ export async function runPolishLoop(input: RunPolishLoopInput): Promise<PolishRe
       ...prepared.config,
       messages,
       tools: POLISH_TOOL_SCHEMAS,
-      temperature: 0.3,
       signal: input.signal,
     }
 
