@@ -346,33 +346,53 @@ export function buildSsml(text: string, voice: string, language: string, rate: n
   ].join('')
 }
 
+function defaultCloudDomain(region: string): 'microsoft.com' | 'azure.cn' {
+  return region.trim().toLowerCase().startsWith('china') ? 'azure.cn' : 'microsoft.com'
+}
+
+export function parseRegionalCognitiveEndpoint(
+  endpoint: string,
+): { region: string; domain: 'microsoft.com' | 'azure.cn' } | null {
+  const clean = endpoint.trim().replace(/\/+$/, '')
+  const match = clean.match(/^https:\/\/([a-z0-9-]+)\.(?:api\.cognitive|stt\.speech|tts\.speech)\.(microsoft\.com|azure\.cn)$/i)
+  if (!match || !match[1] || !match[2]) return null
+  return {
+    region: match[1].toLowerCase(),
+    domain: match[2].toLowerCase() === 'azure.cn' ? 'azure.cn' : 'microsoft.com',
+  }
+}
+
 export function resolveSttRestUrl(region: string, endpoint: string, language: string): string {
-  const base = endpoint
-    ? endpoint.replace(/\/+$/, '')
-    : `https://${region}.stt.speech.microsoft.com`
+  const trimmed = endpoint.trim().replace(/\/+$/, '')
+  const regional = trimmed ? parseRegionalCognitiveEndpoint(trimmed) : null
+  const base = regional
+    ? `https://${regional.region}.stt.speech.${regional.domain}`
+    : trimmed || `https://${region}.stt.speech.${defaultCloudDomain(region)}`
   return `${base}/speech/recognition/conversation/cognitiveservices/v1?language=${encodeURIComponent(language)}`
 }
 
 export function resolveTtsRestUrl(region: string, endpoint: string): string {
-  if (endpoint) {
-    const clean = endpoint.replace(/\/+$/, '')
-    if (clean.includes('.stt.speech.')) {
-      return `${clean.replace('.stt.speech.', '.tts.speech.')}/cognitiveservices/v1`
+  const trimmed = endpoint.trim().replace(/\/+$/, '')
+  if (trimmed) {
+    const regional = parseRegionalCognitiveEndpoint(trimmed)
+    if (regional) {
+      return `https://${regional.region}.tts.speech.${regional.domain}/cognitiveservices/v1`
     }
-    return `${clean}/tts/cognitiveservices/v1`
+    return `${trimmed}/tts/cognitiveservices/v1`
   }
-  return `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`
+  return `https://${region}.tts.speech.${defaultCloudDomain(region)}/cognitiveservices/v1`
 }
 
 export function resolveTokenUrl(region: string, endpoint: string): string {
-  if (endpoint) {
-    const clean = endpoint.replace(/\/+$/, '')
-    if (clean.includes('.stt.speech.')) {
-      return `${clean.replace('.stt.speech.', '.api.cognitive.')}/sts/v1.0/issuetoken`
+  const trimmed = endpoint.trim().replace(/\/+$/, '')
+  if (trimmed) {
+    const regional = parseRegionalCognitiveEndpoint(trimmed)
+    if (regional) {
+      return `https://${regional.region}.api.cognitive.${regional.domain}/sts/v1.0/issuetoken`
     }
-    return `${clean}/sts/v1.0/issuetoken`
+    return `${trimmed}/sts/v1.0/issuetoken`
   }
-  return `https://${region}.api.cognitive.microsoft.com/sts/v1.0/issuetoken`
+  return `https://${region}.api.cognitive.${defaultCloudDomain(region)}/sts/v1.0/issuetoken`
 }
 
 export interface AzureSpeechRunner {
@@ -397,9 +417,11 @@ async function runSdkAssessmentOnce(
   enableProsody: boolean,
 ): Promise<RawAzureJsonResult[]> {
   const sdk = await import('microsoft-cognitiveservices-speech-sdk')
-  const speechConfig = params.endpoint
-    ? sdk.SpeechConfig.fromEndpoint(new URL(params.endpoint), params.subscriptionKey)
-    : sdk.SpeechConfig.fromSubscription(params.subscriptionKey, params.region)
+  const trimmedEndpoint = params.endpoint.trim().replace(/\/+$/, '')
+  const regional = trimmedEndpoint ? parseRegionalCognitiveEndpoint(trimmedEndpoint) : null
+  const speechConfig = trimmedEndpoint && !regional
+    ? sdk.SpeechConfig.fromEndpoint(new URL(trimmedEndpoint), params.subscriptionKey)
+    : sdk.SpeechConfig.fromSubscription(params.subscriptionKey, regional?.region ?? params.region)
   speechConfig.speechRecognitionLanguage = params.language
 
   const format = sdk.AudioStreamFormat.getWaveFormatPCM(wav.sampleRate, wav.bitsPerSample, wav.channels)
@@ -598,14 +620,28 @@ export function createAzureSpeechRunner(fetchImpl: typeof fetch = fetch): AzureS
     async testConnection(params) {
       const start = Date.now()
       const url = resolveTokenUrl(params.region, params.endpoint)
-      const response = await fetchImpl(url, {
-        method: 'POST',
-        headers: {
-          'Ocp-Apim-Subscription-Key': params.subscriptionKey,
-          'Content-Length': '0',
-        },
-        signal: params.signal,
-      })
+      // Do NOT pass a manual Content-Length header: under DSH's undici ProxyAgent dispatcher,
+      // globalThis.fetch throws UND_ERR_INVALID_ARG ("invalid content-length header").
+      let response: Response
+      try {
+        response = await fetchImpl(url, {
+          method: 'POST',
+          headers: {
+            'Ocp-Apim-Subscription-Key': params.subscriptionKey,
+          },
+          body: '',
+          signal: params.signal,
+        })
+      } catch (error) {
+        const cause = error instanceof Error ? (error as Error & { cause?: { message?: string; code?: string } }).cause : undefined
+        const detail = cause?.message || cause?.code
+        const base = error instanceof Error ? error.message : String(error)
+        throw new AzureSpeechError(
+          'azure_network',
+          detail ? `${base} (${detail})` : base,
+          502,
+        )
+      }
       if (!response.ok) {
         throw new AzureSpeechError(
           response.status === 401 || response.status === 403 ? 'azure_auth' : 'azure_error',

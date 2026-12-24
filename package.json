@@ -1,6 +1,6 @@
 {
   "name": "@ds-hu/dsh-language-learning",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Language learning plugin for DeepSeek Harness: grammar, vocabulary, writing, speaking & listening (multi-engine pronunciation scoring, local service manager & variable translation/polish prompt).",
   "type": "module",
   "publishConfig": {

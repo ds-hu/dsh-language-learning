@@ -74,9 +74,14 @@ function normalizeError(error: unknown, defaultCode = 'speech_error'): { code: s
       status: errorStatus(error),
     }
   }
+  const cause = error instanceof Error
+    ? (error as Error & { cause?: { message?: string; code?: string } }).cause
+    : undefined
+  const detail = cause?.message || cause?.code
+  const base = error instanceof Error ? error.message : String(error)
   return {
     code: defaultCode,
-    message: error instanceof Error ? error.message : String(error),
+    message: detail ? `${base} (${detail})` : base,
     status: 502,
   }
 }
