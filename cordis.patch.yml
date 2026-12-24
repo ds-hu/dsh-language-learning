@@ -1,0 +1,6 @@
+# @ds-hu/dsh-language-learning bundle patch
+# Inserts the single dual-face (Host + Web Client) language learning plugin.
+- insert:
+    - id: language-learning
+      name: '@ds-hu/dsh-language-learning'
+      config: {}

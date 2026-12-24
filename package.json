@@ -1,0 +1,94 @@
+{
+  "name": "@ds-hu/dsh-language-learning",
+  "version": "0.1.0",
+  "description": "Language learning plugin for DeepSeek Harness: grammar, vocabulary, writing, speaking & listening (Phase 1: writing polish & Azure pronunciation assessment).",
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-responsive"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": "^0.3.0-rc.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ds-hu/dsh-language-learning.git"
+  },
+  "homepage": "https://github.com/ds-hu/dsh-language-learning#readme",
+  "bugs": {
+    "url": "https://github.com/ds-hu/dsh-language-learning/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "language-learning",
+    "english",
+    "pronunciation-assessment",
+    "azure-speech",
+    "writing",
+    "speaking"
+  ],
+  "license": "MIT",
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "js-yaml": "^4.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.35.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --test",
+    "verify:bundle": "node scripts/verify-bundle.mjs",
+    "check": "npm run lint && npm run typecheck && npm run build && npm test && npm run verify:bundle"
+  }
+}

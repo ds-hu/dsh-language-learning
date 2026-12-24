@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Language learning",
+    "description": "Practice grammar, vocabulary, writing, speaking, and listening in DeepSeek Harness (Phase 1: writing polishing & speaking assessment). Open Language practice from the right sidebar guide to record voice or type drafts, polish them with any configured model via a 2-tool loop, auto-insert into the session composer (append by default with one-click Undo), review collapsible polish and Azure pronunciation reports (accuracy, fluency, completeness, prosody, syllable & IPA phoneme drill-down), and shadow the polished text with Azure Neural TTS. Configure your Azure Speech key, custom system prompt, and interaction preferences in Settings → Language learning. Audio and text are sent only to your configured Azure Speech resource and selected LLM provider.",
+    "detail": "docs/DETAIL.md"
+  }
+}

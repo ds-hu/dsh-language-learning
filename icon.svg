@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="ll-bubble-grad" x1="6" y1="6" x2="30" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4A7CEB" />
+      <stop offset="100%" stop-color="#2D9C9C" />
+    </linearGradient>
+    <mask id="ll-wave-cut">
+      <rect width="36" height="36" fill="#fff" />
+      <rect x="12" y="14.5" width="2.4" height="5" rx="1.2" fill="#000" />
+      <rect x="16.8" y="11" width="2.4" height="12" rx="1.2" fill="#000" />
+      <rect x="21.6" y="13.2" width="2.4" height="7.6" rx="1.2" fill="#000" />
+    </mask>
+  </defs>
+  <path
+    d="M10.5 7.5H25.5C28.5376 7.5 31 9.96243 31 13V21C31 24.0376 28.5376 26.5 25.5 26.5H16.2L10.6 30.2C9.93 30.64 9.04 30.16 9.04 29.36V26.32C6.75 25.67 5 23.54 5 21V13C5 9.96243 7.46243 7.5 10.5 7.5Z"
+    fill="url(#ll-bubble-grad)"
+    mask="url(#ll-wave-cut)"
+  />
+</svg>
