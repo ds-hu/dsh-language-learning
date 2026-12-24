@@ -100,6 +100,7 @@ export function PracticePanel({
   const opAbortRef = useRef<AbortController | null>(null)
   const urlsRef = useRef<string[]>([])
   const startedAtRef = useRef<number>(0)
+  const stopVoiceRef = useRef<() => Promise<void>>(async () => undefined)
 
   // Refresh config & credential status when mounted.
   useEffect(() => {
@@ -134,11 +135,10 @@ export function PracticePanel({
       setElapsedSec(elapsed)
       setAmplitude(recorderRef.current?.amplitude() ?? 0)
       if (elapsed >= config.maxRecordingSeconds) {
-        void stopAndProcessVoice()
+        void stopVoiceRef.current()
       }
     }, 80)
     return () => window.clearInterval(timer)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording, config.maxRecordingSeconds])
 
   const switchMode = (next: InputMode): void => {
@@ -374,6 +374,8 @@ export function PracticePanel({
       setStatusLabel(null)
     }
   }
+
+  stopVoiceRef.current = stopAndProcessVoice
 
   const handleSubmitText = async (): Promise<void> => {
     const trimmed = textDraft.trim()
