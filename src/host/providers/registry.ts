@@ -183,7 +183,6 @@ export function computeProviderStatus(
   const active = cfg.speechProvider
   const sttProvider = resolveSttProviderId(cfg, azureConfigured)
   const ttsProvider = resolveTtsProviderId(cfg, azureConfigured)
-  const supportsFreeSpeech = active !== 'pronunciada'
 
   if (active === 'azure') {
     return {
