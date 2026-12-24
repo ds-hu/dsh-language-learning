@@ -13,7 +13,8 @@ export interface ShadowingCardProps {
   polishedText: string
   originalText: string
   config: LanguageLearningConfig
-  azureConfigured: boolean
+  assessReady: boolean
+  remoteTtsReady: boolean
   attempts: readonly ShadowAttempt[]
   onAssessAudio: (wavBytes: Uint8Array, playbackBlob: Blob, referenceText: string) => Promise<void>
   busy: boolean
@@ -24,7 +25,8 @@ export function ShadowingCard({
   polishedText,
   originalText,
   config,
-  azureConfigured,
+  assessReady,
+  remoteTtsReady,
   attempts,
   onAssessAudio,
   busy,
@@ -77,7 +79,7 @@ export function ShadowingCard({
     }
     setTtsFallbackNote(true)
     const utter = new SpeechSynthesisUtterance(polishedText)
-    utter.lang = config.azureLanguage
+    utter.lang = config.targetLanguage || config.azureLanguage
     utter.rate = rate
     utter.onend = () => setTtsState('idle')
     utter.onerror = () => setTtsState('idle')
@@ -93,13 +95,13 @@ export function ShadowingCard({
       stopTts()
       return
     }
-    if (config.ttsEnabled && azureConfigured) {
+    if (config.ttsEnabled && remoteTtsReady) {
       setTtsState('loading')
       try {
         const blob = await synthesizeTts({
           text: polishedText,
           voice: config.ttsVoice,
-          language: config.azureLanguage,
+          language: config.targetLanguage || config.azureLanguage,
           rate,
         })
         if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
@@ -206,7 +208,7 @@ export function ShadowingCard({
         <button
           type="button"
           className={recording ? 'll-btn ll-btn-danger' : 'll-btn ll-btn-primary'}
-          disabled={busy || !azureConfigured}
+          disabled={busy || !assessReady}
           onClick={() => void toggleShadowRecord()}
         >
           {recording ? <StopSquareIcon size={14} /> : <MicIcon size={15} />}

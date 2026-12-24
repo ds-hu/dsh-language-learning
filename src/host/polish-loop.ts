@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { languageDisplayName, renderSystemPrompt } from '../shared/defaults.ts'
 import type {
+  CefrLevel,
   ExplanationLanguage,
   LanguageLearningConfig,
   PolishReportPayload,
@@ -75,6 +76,9 @@ export interface RunPolishLoopInput {
   provider: string
   model: string
   reasoningEffort?: string
+  sourceLanguage?: string
+  targetLanguage?: string
+  targetLevel?: CefrLevel
   tone?: PolishTone
   explanationLanguage?: ExplanationLanguage
   signal?: AbortSignal
@@ -139,7 +143,6 @@ async function collectTurn(stream: AsyncIterable<LlmStreamChunk>): Promise<Assem
     }
   }
 
-  // Fill any blocks whose adapters streamed deltas without emitting block-end.
   for (const [idx, text] of textBuffers) {
     if (!byIndex.has(idx) && text.length > 0) {
       byIndex.set(idx, { type: 'text', text })
@@ -169,8 +172,14 @@ function extractPlainText(blocks: readonly LlmContentBlock[]): string {
 export async function runPolishLoop(input: RunPolishLoopInput): Promise<PolishResult> {
   const tone = input.tone ?? input.config.defaultTone
   const explanationLanguage = input.explanationLanguage ?? input.config.explanationLanguage
+  const sourceLanguage = input.sourceLanguage ?? input.config.sourceLanguage
+  const targetLanguage = input.targetLanguage ?? input.config.targetLanguage
+  const targetLevel = input.targetLevel ?? input.config.targetLevel
+
   const systemPrompt = renderSystemPrompt(input.config.systemPrompt, {
-    targetLanguage: languageDisplayName(input.config.azureLanguage),
+    sourceLanguage,
+    targetLanguage: languageDisplayName(targetLanguage),
+    targetLevel,
     tone,
     explanationLanguage,
     includeCefr: input.config.includeCefr,
@@ -241,7 +250,7 @@ export async function runPolishLoop(input: RunPolishLoopInput): Promise<PolishRe
             [
               {
                 type: 'text',
-                text: `Please call \`${TOOL_SUBMIT_POLISHED_TEXT}\` with the final polished text instead of replying with plain prose.`,
+                text: `Please call \`${TOOL_SUBMIT_POLISHED_TEXT}\` with the final translated or polished text instead of replying with plain prose.`,
               },
             ],
             { kind: 'user' },
@@ -344,6 +353,8 @@ export async function runPolishLoop(input: RunPolishLoopInput): Promise<PolishRe
     originalText: input.text,
     polishedText: textPayload.polishedText,
     summary: textPayload.summary,
+    ...(textPayload.taskType ? { taskType: textPayload.taskType } : {}),
+    ...(textPayload.detectedSourceLanguage ? { detectedSourceLanguage: textPayload.detectedSourceLanguage } : {}),
     ...(textPayload.detectedTone ? { detectedTone: textPayload.detectedTone } : {}),
     ...(textPayload.cefrBefore ? { cefrBefore: textPayload.cefrBefore } : {}),
     ...(textPayload.cefrAfter ? { cefrAfter: textPayload.cefrAfter } : {}),

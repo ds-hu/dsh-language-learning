@@ -11,8 +11,9 @@ function streamFrom(chunks: LlmStreamChunk[]): AsyncIterable<LlmStreamChunk> {
   }
 }
 
-test('runPolishLoop emits polished text early and collects report annotations via 2-tool loop', async () => {
+test('runPolishLoop renders translation prompt variables and preserves taskType via 2-tool loop', async () => {
   const events: string[] = []
+  let capturedSystem = ''
   let step = 0
 
   const result = await runPolishLoop({
@@ -20,9 +21,11 @@ test('runPolishLoop emits polished text early and collects report annotations vi
       async prepareCall(cfg) {
         return {
           config: cfg,
-          stream() {
+          stream(options) {
             step += 1
             if (step === 1) {
+              const msgs = options.messages as Array<{ role: string; content: Array<{ text?: string }> }>
+              capturedSystem = msgs[0]?.content[0]?.text ?? ''
               return streamFrom([
                 {
                   type: 'block-end',
@@ -32,11 +35,12 @@ test('runPolishLoop emits polished text early and collects report annotations vi
                     id: 'call-1',
                     name: 'submit_polished_text',
                     arguments: JSON.stringify({
-                      polishedText: 'I strongly agree with your approach.',
-                      summary: '用 strongly agree 替换中式表达。',
+                      polishedText: 'Could you help me check this pull request?',
+                      summary: '将中文请求自然翻译为 B1 英语。',
+                      taskType: 'translate',
+                      detectedSourceLanguage: 'zh-CN',
                       detectedTone: 'natural',
-                      cefrBefore: 'B1',
-                      cefrAfter: 'B2',
+                      cefrAfter: 'B1',
                     }),
                   },
                 },
@@ -54,17 +58,17 @@ test('runPolishLoop emits polished text early and collects report annotations vi
                   arguments: JSON.stringify({
                     annotations: [
                       {
-                        original: 'very agree',
-                        revised: 'strongly agree',
+                        original: '帮我看看这个 PR',
+                        revised: 'Could you help me check this pull request?',
                         category: 'naturalness',
-                        severity: 'important',
-                        explanation: 'agree 不能用 very 修饰，地道搭配是 strongly agree。',
+                        severity: 'minor',
+                        explanation: '用 Could you 表达协作请求更礼貌自然。',
                       },
                     ],
                     vocabularyUpgrades: [
-                      { basic: 'idea', better: 'approach', note: '技术讨论中更精确。' },
+                      { basic: 'check', better: 'review', note: '代码评审中常用 review。' },
                     ],
-                    speakingTip: 'Stress "strongly" and "agree".',
+                    speakingTip: 'Stress "check" and "pull request".',
                   }),
                 },
               },
@@ -75,19 +79,24 @@ test('runPolishLoop emits polished text early and collects report annotations vi
       },
     },
     config: DEFAULT_CONFIG,
-    text: 'I am very agree with your idea.',
+    text: '帮我看看这个 PR',
+    sourceLanguage: 'zh-CN',
+    targetLanguage: 'en-US',
+    targetLevel: 'B1',
     provider: 'mock',
     model: 'mock-model',
     onTextReady: () => events.push('text_ready'),
     onReportReady: () => events.push('report_ready'),
   })
 
+  assert.ok(capturedSystem.includes('Chinese (Simplified)'))
+  assert.ok(capturedSystem.includes('English (US)'))
+  assert.ok(capturedSystem.includes('CEFR B1'))
   assert.deepEqual(events, ['text_ready', 'report_ready'])
-  assert.equal(result.polishedText, 'I strongly agree with your approach.')
-  assert.equal(result.annotations.length, 1)
-  assert.equal(result.vocabularyUpgrades.length, 1)
-  assert.equal(result.cefrAfter, 'B2')
-  assert.equal(result.fallbackFromPlainText, undefined)
+  assert.equal(result.taskType, 'translate')
+  assert.equal(result.detectedSourceLanguage, 'zh-CN')
+  assert.equal(result.polishedText, 'Could you help me check this pull request?')
+  assert.equal(result.cefrAfter, 'B1')
 })
 
 test('runPolishLoop nudges once and falls back cleanly if model skips tools', async () => {

@@ -2,19 +2,21 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEFAULT_CONFIG } from '../../shared/defaults.ts'
 import type {
   AzureCredentialStatus,
+  CefrLevel,
   InputMode,
   LanguageLearningConfig,
   ModelRef,
   PolishResult,
   PronunciationResult,
+  ProviderStatus,
   ShadowAttempt,
 } from '../../shared/types.ts'
-import { assessSpeech, fetchConfig, streamPolish, transcribeAudio } from '../api.ts'
+import { assessSpeech, fetchConfig, saveConfig, streamPolish, transcribeAudio } from '../api.ts'
 import { AudioRecorder, RecordingError } from '../audio.ts'
+import { notifyConfigUpdated, subscribeConfigUpdated } from '../config-events.ts'
 import { CloseIcon, CopyIcon, KeyboardIcon, MicIcon, SettingsIcon, UndoIcon } from '../icons.tsx'
 import type { TranslateFn } from '../locales.ts'
 import type { ClientModelCatalog } from '../model-catalog.ts'
-import { subscribeConfigUpdated } from '../config-events.ts'
 import { readStorage, writeStorage } from '../storage.ts'
 import { ModelPicker } from './ModelPicker.tsx'
 import { PolishReportCard } from './PolishReportCard.tsx'
@@ -33,6 +35,7 @@ export interface PracticePanelProps {
   inputActions?: InputActionsLike
   readDraft?: () => string
   openSettings?: () => void
+  lang?: 'zh' | 'en'
 }
 
 const MODE_STORAGE_KEY = 'dsh.language-learning.lastInputMode.v1'
@@ -62,15 +65,29 @@ function loadStoredModel(): ModelRef | null {
   return null
 }
 
+function defaultProviderStatus(): ProviderStatus {
+  return {
+    activeProvider: 'azure',
+    supportsFreeSpeech: true,
+    assessReady: false,
+    sttReady: false,
+    sttProvider: null,
+    ttsProvider: 'browser',
+    reason: 'azure_key_missing',
+  }
+}
+
 export function PracticePanel({
   catalog,
   t,
   inputActions,
   readDraft,
   openSettings,
+  lang = 'zh',
 }: PracticePanelProps) {
   const [config, setConfig] = useState<LanguageLearningConfig>({ ...DEFAULT_CONFIG })
   const [credStatus, setCredStatus] = useState<AzureCredentialStatus>({ configured: false, writable: true })
+  const [providerStatus, setProviderStatus] = useState<ProviderStatus>(defaultProviderStatus)
   const [mode, setMode] = useState<InputMode>(loadStoredMode)
   const [model, setModel] = useState<ModelRef | null>(loadStoredModel)
   const [textDraft, setTextDraft] = useState('')
@@ -103,7 +120,7 @@ export function PracticePanel({
   const startedAtRef = useRef<number>(0)
   const stopVoiceRef = useRef<() => Promise<void>>(async () => undefined)
 
-  // Refresh config & credential status on mount, on Settings updates, and when returning to the tab.
+  // Refresh config & provider readiness on mount, on Settings updates, and when returning to the tab.
   useEffect(() => {
     let activeCtrl: AbortController | null = null
     const refresh = (): void => {
@@ -114,6 +131,18 @@ export function PracticePanel({
         .then((res) => {
           setConfig(res.config)
           setCredStatus(res.credentialStatus)
+          if (res.providerStatus) {
+            setProviderStatus(res.providerStatus)
+          } else {
+            setProviderStatus({
+              activeProvider: res.config.speechProvider,
+              supportsFreeSpeech: res.config.speechProvider !== 'pronunciada',
+              assessReady: res.config.speechProvider !== 'azure' || res.credentialStatus.configured,
+              sttReady: res.config.speechProvider !== 'azure' || res.credentialStatus.configured,
+              sttProvider: res.config.speechProvider === 'pronunciada' ? null : res.config.speechProvider,
+              ttsProvider: res.credentialStatus.configured ? 'azure' : 'browser',
+            })
+          }
           if (res.config.inputModeBehavior === 'voice' || res.config.inputModeBehavior === 'text') {
             setMode(res.config.inputModeBehavior)
           }
@@ -169,6 +198,24 @@ export function PracticePanel({
   const handleModelChange = useCallback((next: ModelRef): void => {
     setModel(next)
     writeStorage(MODEL_STORAGE_KEY, JSON.stringify(next))
+  }, [])
+
+  const handleQuickTargetChange = useCallback((patch: {
+    sourceLanguage?: string
+    targetLanguage?: string
+    targetLevel?: CefrLevel
+  }): void => {
+    setConfig(prev => ({ ...prev, ...patch }))
+    void saveConfig(patch)
+      .then((res) => {
+        setConfig(res.config)
+        setCredStatus(res.credentialStatus)
+        if (res.providerStatus) setProviderStatus(res.providerStatus)
+        notifyConfigUpdated()
+      })
+      .catch((err) => {
+        setErrorMsg(err instanceof Error ? err.message : String(err))
+      })
   }, [])
 
   const trackBlobUrl = (blob: Blob): string => {
@@ -244,6 +291,9 @@ export function PracticePanel({
         provider: model.provider,
         model: model.model,
         ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}),
+        sourceLanguage: config.sourceLanguage,
+        targetLanguage: config.targetLanguage,
+        targetLevel: config.targetLevel,
         tone: config.defaultTone,
         explanationLanguage: config.explanationLanguage,
         source,
@@ -256,6 +306,8 @@ export function PracticePanel({
             originalText: text,
             polishedText: event.data.polishedText,
             summary: event.data.summary,
+            ...(event.data.taskType ? { taskType: event.data.taskType } : {}),
+            ...(event.data.detectedSourceLanguage ? { detectedSourceLanguage: event.data.detectedSourceLanguage } : {}),
             ...(event.data.detectedTone ? { detectedTone: event.data.detectedTone } : {}),
             ...(event.data.cefrBefore ? { cefrBefore: event.data.cefrBefore } : {}),
             ...(event.data.cefrAfter ? { cefrAfter: event.data.cefrAfter } : {}),
@@ -339,8 +391,10 @@ export function PracticePanel({
       const audioUrl = trackBlobUrl(clip.playbackBlob)
       setPronAudioUrl(audioUrl)
 
-      if (config.voiceCallStrategy === 'stt-then-parallel') {
-        // Option B: STT first, then strict parallel LLM polish + scripted Azure assessment.
+      const useSttFirst = !providerStatus.supportsFreeSpeech || config.voiceCallStrategy === 'stt-then-parallel'
+
+      if (useSttFirst) {
+        // STT first, then strict parallel LLM polish + scripted assessment.
         setStatusLabel(t('status.transcribing'))
         const stt = await transcribeAudio({
           wavBytes: clip.wavBytes,
@@ -368,7 +422,7 @@ export function PracticePanel({
           setErrorMsg(assessOutcome.reason instanceof Error ? assessOutcome.reason.message : String(assessOutcome.reason))
         }
       } else {
-        // Option A (default): Single unscripted assessment returns transcript + scores, then polish immediately.
+        // Single unscripted assessment returns transcript + scores, then polish immediately.
         setStatusLabel(t('status.assessing'))
         const assessment = await assessSpeech({
           wavBytes: clip.wavBytes,
@@ -442,7 +496,7 @@ export function PracticePanel({
       const result = await assessSpeech({
         wavBytes,
         referenceText,
-        language: config.azureLanguage,
+        language: config.targetLanguage || config.azureLanguage,
       })
       setShadowAttempts((prev) => {
         const baseline = prev[prev.length - 1]?.result.pronScore ?? pronResult?.pronScore
@@ -463,6 +517,10 @@ export function PracticePanel({
   }
 
   const busy = statusLabel !== null
+  const needsAzureKey = config.speechProvider === 'azure' && !credStatus.configured
+  const needsSttFallback = config.speechProvider === 'pronunciada' && !providerStatus.sttReady
+  const voiceBlocked = needsAzureKey || needsSttFallback
+  const remoteTtsReady = providerStatus.ttsProvider !== 'browser'
 
   return (
     <div className="ll-root">
@@ -505,10 +563,14 @@ export function PracticePanel({
         </div>
       </div>
 
-      {mode === 'voice' && !credStatus.configured ? (
+      {mode === 'voice' && voiceBlocked ? (
         <div className="ll-setup-card">
-          <div className="ll-setup-title">{t('voice.needKeyTitle')}</div>
-          <p className="ll-setup-desc">{t('voice.needKeyDesc')}</p>
+          <div className="ll-setup-title">
+            {needsSttFallback ? t('voice.needSttTitle') : t('voice.needKeyTitle')}
+          </div>
+          <p className="ll-setup-desc">
+            {needsSttFallback ? t('voice.needSttDesc') : t('voice.needKeyDesc')}
+          </p>
           <div className="ll-actions-row">
             {openSettings ? (
               <button type="button" className="ll-btn ll-btn-primary ll-btn-sm" onClick={openSettings}>
@@ -527,7 +589,7 @@ export function PracticePanel({
           <VoiceControl
             recording={recording}
             busy={busy}
-            disabled={!credStatus.configured}
+            disabled={voiceBlocked}
             elapsedSec={elapsedSec}
             maxDurationSec={config.maxRecordingSeconds}
             amplitude={amplitude}
@@ -544,6 +606,11 @@ export function PracticePanel({
             onChange={setTextDraft}
             onSubmit={() => void handleSubmitText()}
             busy={busy}
+            sourceLanguage={config.sourceLanguage}
+            targetLanguage={config.targetLanguage}
+            targetLevel={config.targetLevel}
+            onQuickTargetChange={handleQuickTargetChange}
+            lang={lang}
             t={t}
           />
         )}
@@ -616,7 +683,8 @@ export function PracticePanel({
           polishedText={polishResult.polishedText}
           originalText={polishResult.originalText}
           config={config}
-          azureConfigured={credStatus.configured}
+          assessReady={providerStatus.assessReady}
+          remoteTtsReady={remoteTtsReady}
           attempts={shadowAttempts}
           onAssessAudio={handleShadowAssess}
           busy={shadowBusy || busy}

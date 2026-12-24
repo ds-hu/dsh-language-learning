@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PronunciationResult, WordAssessment } from '../../shared/types.ts'
+import type { PronunciationResult, SpeechProviderId, WordAssessment } from '../../shared/types.ts'
 import { scoreBand } from '../../shared/validation.ts'
 import { PlayIcon, StopSquareIcon } from '../icons.tsx'
 import type { TranslateFn } from '../locales.ts'
@@ -13,6 +13,13 @@ export interface PronunciationReportProps {
   title?: string
   deltaPronScore?: number
   t: TranslateFn
+}
+
+const PROVIDER_BADGE: Record<SpeechProviderId, string> = {
+  azure: 'Azure',
+  openpronounce: 'OpenPronounce',
+  'openpronounce-distilled': 'OpenPronounce · 蒸馏',
+  pronunciada: 'Pronunciada',
 }
 
 function ScoreRing({ score, size = 48, stroke = 5 }: { score: number; size?: number; stroke?: number }) {
@@ -132,6 +139,8 @@ export function PronunciationReport({
     ? `${deltaPronScore > 0 ? '+' : ''}${Math.round(deltaPronScore)}`
     : null
 
+  const providerLabel = result.provider ? PROVIDER_BADGE[result.provider] : null
+
   return (
     <CollapsibleCard
       open={open}
@@ -140,11 +149,15 @@ export function PronunciationReport({
       title={title ?? t('report.pronTitle')}
       subtitle={`${result.isScripted ? t('report.pronScripted') : t('report.pronUnscripted')} · ${t('report.pronAccuracy')} ${Math.round(result.accuracyScore)} · ${t('report.pronFluency')} ${Math.round(result.fluencyScore)}`}
       badges={
-        deltaLabel ? (
-          <span className="ll-pill" data-band={deltaPronScore! > 0 ? 'good' : 'poor'}>
-            {deltaLabel}
-          </span>
-        ) : undefined
+        <>
+          {providerLabel ? <span className="ll-pill" data-band="accent">{providerLabel}</span> : null}
+          {result.reliable === false ? <span className="ll-pill" data-band="fair">!</span> : null}
+          {deltaLabel ? (
+            <span className="ll-pill" data-band={deltaPronScore! > 0 ? 'good' : 'poor'}>
+              {deltaLabel}
+            </span>
+          ) : null}
+        </>
       }
     >
       <div className="ll-pron-exec">
@@ -160,6 +173,15 @@ export function PronunciationReport({
           ) : null}
         </div>
       </div>
+
+      {result.reliable === false ? (
+        <div className="ll-notice" data-tone="warn">
+          <span>
+            <strong>{t('report.pronUnreliable')}: </strong>
+            {result.unreliableReasons?.length ? result.unreliableReasons.join(' · ') : t('report.pronNoProsody')}
+          </span>
+        </div>
+      ) : null}
 
       {result.prosodyScore === undefined ? (
         <div className="ll-hint">{t('report.pronNoProsody')}</div>
@@ -229,6 +251,15 @@ export function PronunciationReport({
                   ) : null}
                 </div>
               </div>
+
+              {selectedWord.expectedIpa || selectedWord.heardIpa ? (
+                <div className="ll-hint" style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+                  <strong>{t('report.expectedHeard')}: </strong>
+                  {selectedWord.expectedIpa ? `/${selectedWord.expectedIpa}/` : '—'}
+                  {' → '}
+                  {selectedWord.heardIpa ? `/${selectedWord.heardIpa}/` : '—'}
+                </div>
+              ) : null}
 
               {selectedWord.syllables.length > 0 ? (
                 <>

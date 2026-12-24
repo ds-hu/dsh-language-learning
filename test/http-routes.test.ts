@@ -28,8 +28,29 @@ function setup() {
     }),
   })
 
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input)
+    if (url.includes(':8765/healthz')) {
+      return new Response(JSON.stringify({ status: 'ok', version: '1.4.1' }))
+    }
+    if (url.includes(':8765/v1/score')) {
+      return new Response(JSON.stringify({
+        lang: 'en',
+        text: 'Hello café',
+        prob: 0.91,
+        fluency: 0.89,
+        words: [{ text: 'Hello', score: 0.92 }, { text: 'café', score: 0.88 }],
+      }))
+    }
+    if (url.includes(':8001/health')) {
+      return new Response(JSON.stringify({ status: 'ok', version: '1.1.0', model: 'wav2vec2-base-phones-en' }))
+    }
+    return new Response('Not found', { status: 404 })
+  }
+
   const routes = createRoutes({
     configStore,
+    fetchImpl: mockFetch,
     azure: {
       async assess(params) {
         lastRef = params.referenceText
@@ -66,7 +87,11 @@ function setup() {
                     type: 'tool-call',
                     id: 't1',
                     name: 'submit_polished_text',
-                    arguments: JSON.stringify({ polishedText: 'Hello, world!', summary: 'Added punctuation.' }),
+                    arguments: JSON.stringify({
+                      polishedText: 'Hello, world!',
+                      summary: 'Added punctuation.',
+                      taskType: 'polish',
+                    }),
                   },
                 }
                 yield { type: 'finish', reason: { kind: 'stop' } }
@@ -82,17 +107,17 @@ function setup() {
   return { find, getLastRef: () => lastRef }
 }
 
-test('routes handle config, credential isolation, UTF-8 referenceText, and NDJSON polish stream', async () => {
+test('routes handle config, providerStatus, credential isolation, multi-provider routing, and NDJSON polish stream', async () => {
   const { find, getLastRef } = setup()
-
-  // Missing key rejected on speech-assess
   const wav = encodePcm16Wav(new Float32Array(1600), 16000)
+
+  // Missing key rejected on Azure speech-assess
   const missingKeyRes = await find('/speech-assess').fetch(
     new Request('http://localhost/api/language-learning/speech-assess', { method: 'POST', body: wav }),
   )
   assert.equal(missingKeyRes.status, 400)
 
-  // Save key & verify GET /config never exposes it
+  // Save key & verify GET /config never exposes it and includes providerStatus
   await find('/credential').fetch(new Request('http://localhost/api/language-learning/credential', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -102,8 +127,11 @@ test('routes handle config, credential isolation, UTF-8 referenceText, and NDJSO
   const cfgText = await getCfg.text()
   assert.equal(getCfg.status, 200)
   assert.ok(!cfgText.includes('secret-value-987654'))
+  const cfgJson = JSON.parse(cfgText)
+  assert.equal(cfgJson.providerStatus.activeProvider, 'azure')
+  assert.equal(cfgJson.providerStatus.assessReady, true)
 
-  // UTF-8 reference text decodes cleanly
+  // UTF-8 reference text decodes cleanly on Azure
   const assessRes = await find('/speech-assess').fetch(
     new Request('http://localhost/api/language-learning/speech-assess', {
       method: 'POST',
@@ -113,6 +141,45 @@ test('routes handle config, credential isolation, UTF-8 referenceText, and NDJSO
   )
   assert.equal(assessRes.status, 200)
   assert.equal(getLastRef(), 'Hello, café!')
+
+  // Test provider-test route against OpenPronounce distilled
+  const testOp = await find('/provider-test').fetch(
+    new Request('http://localhost/api/language-learning/provider-test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'openpronounce-distilled', url: 'http://127.0.0.1:8001', transport: 'http' }),
+    }),
+  )
+  assert.equal(testOp.status, 200)
+
+  // Switch provider to pronunciada & verify STT fallback guard + native /v1/score routing
+  const switchRes = await find('/config').fetch(
+    new Request('http://localhost/api/language-learning/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ speechProvider: 'pronunciada', sttFallback: 'none' }),
+    }),
+  )
+  const switchJson = await switchRes.json()
+  assert.equal(switchJson.providerStatus.supportsFreeSpeech, false)
+  assert.equal(switchJson.providerStatus.sttReady, false)
+
+  const sttBlocked = await find('/transcribe').fetch(
+    new Request('http://localhost/api/language-learning/transcribe', { method: 'POST', body: wav }),
+  )
+  assert.equal(sttBlocked.status, 400)
+
+  const pnAssess = await find('/speech-assess').fetch(
+    new Request('http://localhost/api/language-learning/speech-assess', {
+      method: 'POST',
+      headers: { 'x-reference-text-b64': encodeBase64Utf8('Hello café') },
+      body: wav,
+    }),
+  )
+  assert.equal(pnAssess.status, 200)
+  const pnJson = await pnAssess.json()
+  assert.equal(pnJson.provider, 'pronunciada')
+  assert.equal(pnJson.pronScore, 91)
 
   // Polish NDJSON stream emits text_ready and done
   const polishRes = await find('/polish').fetch(

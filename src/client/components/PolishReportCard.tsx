@@ -22,15 +22,20 @@ export function PolishReportCard({
   onInsert,
   t,
 }: PolishReportCardProps) {
+  const isTranslate = result.taskType === 'translate'
   const diffTokens = useMemo(
-    () => computeWordDiff(result.originalText, result.polishedText),
-    [result.originalText, result.polishedText],
+    () => (isTranslate ? [] : computeWordDiff(result.originalText, result.polishedText)),
+    [isTranslate, result.originalText, result.polishedText],
   )
 
   const editCount = result.annotations.length
   const cefrBadge = result.cefrBefore && result.cefrAfter
     ? `${result.cefrBefore} → ${result.cefrAfter}`
     : result.cefrAfter
+
+  const taskLabel = isTranslate
+    ? (result.detectedSourceLanguage ? `${t('report.taskTranslate')} · ${result.detectedSourceLanguage}` : t('report.taskTranslate'))
+    : (result.taskType === 'polish' ? t('report.taskPolish') : null)
 
   return (
     <CollapsibleCard
@@ -49,6 +54,7 @@ export function PolishReportCard({
       subtitle={result.summary || (editCount === 0 ? t('report.polishSummaryEmpty') : t('report.polishCount', { n: editCount }))}
       badges={
         <>
+          {taskLabel ? <span className="ll-pill" data-band="good">{taskLabel}</span> : null}
           {cefrBadge ? <span className="ll-pill" data-band="accent">{cefrBadge}</span> : null}
           {editCount > 0 ? <span className="ll-pill">{t('report.polishCount', { n: editCount })}</span> : null}
         </>
@@ -61,13 +67,26 @@ export function PolishReportCard({
       ) : null}
 
       <div className="ll-section-label">{t('report.diffTitle')}</div>
-      <div className="ll-diff-box">
-        {diffTokens.map((tok, i) => {
-          if (tok.kind === 'delete') return <span key={i} className="ll-diff-del">{tok.value}</span>
-          if (tok.kind === 'insert') return <span key={i} className="ll-diff-ins">{tok.value}</span>
-          return <span key={i}>{tok.value}</span>
-        })}
-      </div>
+      {isTranslate ? (
+        <div className="ll-translate-grid">
+          <div className="ll-translate-pane">
+            <div className="ll-translate-pane-label">{t('report.translateSource')}</div>
+            <div>{result.originalText}</div>
+          </div>
+          <div className="ll-translate-pane" data-target="true">
+            <div className="ll-translate-pane-label">{t('report.translateTarget')}</div>
+            <div>{result.polishedText}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="ll-diff-box">
+          {diffTokens.map((tok, i) => {
+            if (tok.kind === 'delete') return <span key={i} className="ll-diff-del">{tok.value}</span>
+            if (tok.kind === 'insert') return <span key={i} className="ll-diff-ins">{tok.value}</span>
+            return <span key={i}>{tok.value}</span>
+          })}
+        </div>
+      )}
 
       {result.annotations.length > 0 ? (
         <>
@@ -104,7 +123,7 @@ export function PolishReportCard({
                 <div className="ll-anno-change">
                   <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{v.basic}</span>
                   <span aria-hidden="true" style={{ color: 'var(--dsw-alias-label-tertiary)' }}>→</span>
-                  <strong style={{ color: 'var(--ll-accent)' }}>{v.better}</strong>
+                  <strong style={{ color: 'var(--ll-accent-fg)' }}>{v.better}</strong>
                 </div>
                 <p className="ll-anno-exp">{v.note}</p>
               </div>

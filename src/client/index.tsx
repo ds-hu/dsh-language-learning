@@ -129,10 +129,12 @@ export function apply(ctx: ClientContextLike): void {
     const latestDraftRef = useRef(currentDraft)
     latestDraftRef.current = currentDraft
     const hasSettingsNav = Boolean(ctx.get('settings') || ctx.get('uiSettings'))
+    const lang = (ctx.locale.language ?? 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'
     return (
       <PracticePanel
         catalog={catalog}
         t={t}
+        lang={lang}
         inputActions={props.inputActions}
         readDraft={() => latestDraftRef.current}
         openSettings={hasSettingsNav ? openSettings : undefined}

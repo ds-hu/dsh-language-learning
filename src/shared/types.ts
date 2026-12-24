@@ -6,6 +6,34 @@ export type ComposerInsertMode = 'append' | 'replace' | 'manual'
 
 export type VoiceCallStrategy = 'single-unscripted' | 'stt-then-parallel'
 
+export type SpeechProviderId =
+  | 'azure'
+  | 'openpronounce'
+  | 'openpronounce-distilled'
+  | 'pronunciada'
+
+export type ManagedServiceId =
+  | 'openpronounce'
+  | 'openpronounce-distilled'
+  | 'pronunciada'
+
+export type ProviderTransport = 'http' | 'cli'
+
+export type SttFallbackProvider =
+  | 'none'
+  | 'azure'
+  | 'openpronounce'
+  | 'openpronounce-distilled'
+
+export type TtsProviderId =
+  | 'auto'
+  | 'azure'
+  | 'openpronounce'
+  | 'openpronounce-distilled'
+  | 'browser'
+
+export type PolishTaskType = 'polish' | 'translate'
+
 export type PolishTone = 'natural' | 'concise' | 'casual' | 'formal'
 
 export type ExplanationLanguage = 'zh-CN' | 'en'
@@ -36,19 +64,45 @@ export type WordErrorType =
 export type ScoreBand = 'good' | 'fair' | 'poor'
 
 export interface LanguageLearningConfig {
+  // Speech provider selection & shared voice settings
+  speechProvider: SpeechProviderId
+  sttFallback: SttFallbackProvider
+  ttsProvider: TtsProviderId
+  ttsEnabled: boolean
+  ttsVoice: string
+  // Azure Speech
   azureRegion: string
   azureEndpoint: string
   azureLanguage: string
   enableProsody: boolean
   phonemeAlphabet: PhonemeAlphabet
-  ttsEnabled: boolean
-  ttsVoice: string
+  // OpenPronounce (full)
+  openPronounceUrl: string
+  openPronounceTransport: ProviderTransport
+  openPronounceCliPath: string
+  // OpenPronounce (distilled)
+  openPronounceDistilledUrl: string
+  openPronounceDistilledTransport: ProviderTransport
+  openPronounceDistilledModel: string
+  // Pronunciada (moglearn/pronunciada)
+  pronunciadaUrl: string
+  pronunciadaTransport: ProviderTransport
+  pronunciadaCliPath: string
+  pronunciadaStrictness: number
+  pronunciadaAllLanguages: boolean
+  // Managed local runtime settings
+  pythonPath: string
+  // Translation & Polish Prompt
+  sourceLanguage: string
+  targetLanguage: string
+  targetLevel: CefrLevel
   systemPrompt: string
   defaultTone: PolishTone
   explanationLanguage: ExplanationLanguage
   includeCefr: boolean
   includeVocab: boolean
   maxToolSteps: number
+  // General & Interaction
   inputModeBehavior: InputModeBehavior
   composerInsertMode: ComposerInsertMode
   voiceCallStrategy: VoiceCallStrategy
@@ -62,6 +116,47 @@ export interface AzureCredentialStatus {
   writable: boolean
 }
 
+export interface ProviderStatus {
+  activeProvider: SpeechProviderId
+  supportsFreeSpeech: boolean
+  assessReady: boolean
+  sttReady: boolean
+  sttProvider: SpeechProviderId | null
+  ttsProvider: 'azure' | 'openpronounce' | 'openpronounce-distilled' | 'browser'
+  reason?: string
+}
+
+export type ServiceProcessState = 'stopped' | 'starting' | 'running' | 'error'
+
+export interface LocalServiceStatus {
+  id: ManagedServiceId
+  installed: boolean
+  version?: string
+  venvPath: string
+  state: ServiceProcessState
+  managed: boolean
+  url: string
+  port: number
+  pid?: number
+  lastError?: string
+  logs: string[]
+}
+
+export interface RuntimeEnvironmentStatus {
+  pythonFound: boolean
+  pythonCommand?: string
+  pythonVersion?: string
+  ffmpegFound: boolean
+  espeakFound: boolean
+  dataDir: string
+  services: LocalServiceStatus[]
+}
+
+export type ServiceInstallEvent =
+  | { type: 'log'; line: string; stream?: 'stdout' | 'stderr' | 'info' }
+  | { type: 'done'; ok: boolean; status: RuntimeEnvironmentStatus; message?: string }
+  | { type: 'error'; message: string }
+
 export interface ModelRef {
   provider: string
   model: string
@@ -71,6 +166,8 @@ export interface ModelRef {
 export interface PolishTextPayload {
   polishedText: string
   summary: string
+  taskType?: PolishTaskType
+  detectedSourceLanguage?: string
   detectedTone?: PolishTone
   cefrBefore?: CefrLevel
   cefrAfter?: CefrLevel
@@ -100,6 +197,8 @@ export interface PolishResult {
   originalText: string
   polishedText: string
   summary: string
+  taskType?: PolishTaskType
+  detectedSourceLanguage?: string
   detectedTone?: PolishTone
   cefrBefore?: CefrLevel
   cefrAfter?: CefrLevel
@@ -120,6 +219,9 @@ export interface PolishRequestBody {
   provider: string
   model: string
   reasoningEffort?: string
+  sourceLanguage?: string
+  targetLanguage?: string
+  targetLevel?: CefrLevel
   tone?: PolishTone
   explanationLanguage?: ExplanationLanguage
   source?: InputMode
@@ -162,6 +264,8 @@ export interface WordAssessment {
   syllables: SyllableAssessment[]
   phonemes: PhonemeAssessment[]
   prosody?: ProsodyFeedback
+  expectedIpa?: string
+  heardIpa?: string
 }
 
 export interface PronunciationResult {
@@ -178,6 +282,9 @@ export interface PronunciationResult {
   words: WordAssessment[]
   durationMs: number
   assessedAt: number
+  provider?: SpeechProviderId
+  reliable?: boolean
+  unreliableReasons?: string[]
 }
 
 export interface ShadowAttempt {
@@ -190,6 +297,7 @@ export interface ShadowAttempt {
 export interface ConfigResponse {
   config: LanguageLearningConfig
   credentialStatus: AzureCredentialStatus
+  providerStatus: ProviderStatus
   configWritable: boolean
 }
 

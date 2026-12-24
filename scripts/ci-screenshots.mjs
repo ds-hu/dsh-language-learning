@@ -1,8 +1,8 @@
 /**
  * Headless Playwright visual verification executed ONLY inside GitHub Actions CI.
- * Renders the actual React components (toolbar, ModelPicker, Practice cards,
- * PolishReportCard, PronunciationReport, ShadowingCard, SettingsSection tabs)
- * with DSH's exact light & dark `--dsw-alias-*` tokens across desktop & mobile.
+ * Renders the actual React components across light/dark & desktop/mobile viewports
+ * covering multi-provider settings, local service manager, prompt variables + preview,
+ * translation dual-panel report, OpenPronounce reliability warning, and shadowing.
  */
 import { build } from 'esbuild'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -31,14 +31,31 @@ import { KeyboardIcon, MicIcon, SettingsIcon } from './src/client/icons.tsx'
 import { DEFAULT_CONFIG } from './src/shared/defaults.ts'
 
 window.fetch = async (url) => {
-  if (String(url).endsWith('/config')) {
+  const s = String(url)
+  if (s.endsWith('/config')) {
     return new Response(JSON.stringify({
-      config: DEFAULT_CONFIG,
+      config: { ...DEFAULT_CONFIG, speechProvider: window.__PROVIDER__ || 'azure' },
       credentialStatus: { configured: true, masked: '8a9f••••32c1', source: 'credentials', writable: true },
+      providerStatus: { activeProvider: window.__PROVIDER__ || 'azure', supportsFreeSpeech: true, assessReady: true, sttReady: true, sttProvider: 'azure', ttsProvider: 'azure' },
       configWritable: true,
     }), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
-  return new Response(JSON.stringify({ ok: true, latencyMs: 68 }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  if (s.endsWith('/services/status')) {
+    return new Response(JSON.stringify({
+      pythonFound: true,
+      pythonCommand: 'python3',
+      pythonVersion: '3.11.9',
+      ffmpegFound: true,
+      espeakFound: false,
+      dataDir: '/home/demo/.dsh-language-learning',
+      services: [
+        { id: 'openpronounce', installed: true, version: '1.1.0', venvPath: '/home/demo/.dsh-language-learning/runtimes/openpronounce/venv', state: 'running', managed: true, url: 'http://127.0.0.1:8000', port: 8000, pid: 12345, logs: ['INFO: Uvicorn running on http://127.0.0.1:8000'] },
+        { id: 'openpronounce-distilled', installed: true, version: '1.1.0', venvPath: '/home/demo/.dsh-language-learning/runtimes/openpronounce/venv', state: 'stopped', managed: false, url: 'http://127.0.0.1:8001', port: 8001, logs: [] },
+        { id: 'pronunciada', installed: false, venvPath: '/home/demo/.dsh-language-learning/runtimes/pronunciada/venv', state: 'stopped', managed: false, url: 'http://127.0.0.1:8765', port: 8765, logs: [] },
+      ],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  return new Response(JSON.stringify({ ok: true, latencyMs: 68, version: '1.1.0', detail: 'wav2vec2-base-phones-en' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
 
 const style = document.createElement('style')
@@ -66,47 +83,50 @@ const mockCatalog = new ClientModelCatalog({
   },
 })
 
-const samplePolish = {
-  originalText: 'I am very agree with your idea and we should think carefully about this bug.',
-  polishedText: 'I strongly agree with your approach, and we should think through this bug carefully.',
-  summary: '优化了副词搭配（strongly agree）与技术语境用词（approach），句子更自然流畅。',
+const sampleTranslate = {
+  originalText: '这个接口的报错信息不够清楚，能不能加一下具体的参数校验提示？',
+  polishedText: 'The error message from this API is not clear enough. Could we add specific hints for parameter validation?',
+  summary: '已将中文反馈翻译为自然清晰的 B1 英语表达（适合 CET-4 / 职场日常沟通）。',
+  taskType: 'translate',
+  detectedSourceLanguage: 'zh-CN',
   detectedTone: 'natural',
-  cefrBefore: 'B1',
-  cefrAfter: 'B2',
+  cefrAfter: 'B1',
   annotations: [
-    { original: 'am very agree', revised: 'strongly agree', category: 'grammar', severity: 'important', explanation: 'agree 为动词，不能用 am + very 修饰；表达强烈赞同应使用 strongly agree。' },
-    { original: 'idea', revised: 'approach', category: 'word_choice', severity: 'minor', explanation: '工程讨论中 approach 比 idea 更准确具体。' },
+    { original: '不够清楚', revised: 'not clear enough', category: 'naturalness', severity: 'minor', explanation: '常见 B1 表达，直接准确。' },
+    { original: '能不能加一下', revised: 'Could we add', category: 'word_choice', severity: 'minor', explanation: '用 Could we 提出协作建议更礼貌。' },
   ],
   vocabularyUpgrades: [
-    { basic: 'think carefully about', better: 'think through', note: '更地道的动词短语，表示全面推敲。' },
+    { basic: 'specific hints', better: 'clear validation messages', note: '技术文档与 PR 评论中更常见。' },
   ],
-  speakingTip: '重读 "strongly" 和 "through"，在逗号后自然短暂停顿。',
+  speakingTip: '在 "clear enough" 处稍作停顿，重读 "specific"。',
 }
 
 const samplePron = {
-  transcript: 'I strongly agree with your approach.',
-  referenceText: 'I strongly agree with your approach.',
+  transcript: 'The error message from this API is not clear enough.',
+  referenceText: 'The error message from this API is not clear enough.',
   language: 'en-US',
   isScripted: true,
   prosodySupported: true,
-  pronScore: 84,
-  accuracyScore: 86,
-  fluencyScore: 82,
+  pronScore: 76,
+  accuracyScore: 79,
+  fluencyScore: 74,
   completenessScore: 100,
-  prosodyScore: 78,
-  durationMs: 2800,
+  prosodyScore: 71,
+  durationMs: 3200,
   assessedAt: 1,
+  provider: window.__PRON_PROVIDER__ || 'openpronounce-distilled',
+  reliable: window.__UNRELIABLE__ ? false : true,
+  unreliableReasons: window.__UNRELIABLE__ ? ['noisy_audio', 'low_sentence_probability'] : undefined,
   words: [
-    { word: 'I', accuracyScore: 95, errorType: 'None', offsetMs: 0, durationMs: 120, syllables: [], phonemes: [] },
-    { word: 'strongly', accuracyScore: 74, errorType: 'Mispronunciation', offsetMs: 130, durationMs: 420,
-      syllables: [{ syllable: 'strɔŋ', grapheme: 'strong', accuracyScore: 70, offsetMs: 130, durationMs: 280 }, { syllable: 'li', grapheme: 'ly', accuracyScore: 92, offsetMs: 410, durationMs: 140 }],
-      phonemes: [{ phoneme: 's', accuracyScore: 94, offsetMs: 130, durationMs: 70, nbestPhonemes: [] }, { phoneme: 'θ', accuracyScore: 52, offsetMs: 200, durationMs: 90, nbestPhonemes: [{ phoneme: 's', score: 81 }, { phoneme: 'θ', score: 52 }] }],
-      prosody: { breakErrors: ['UnexpectedBreak'], intonationErrors: [] },
+    { word: 'The', accuracyScore: 95, errorType: 'None', offsetMs: 0, durationMs: 100, syllables: [], phonemes: [] },
+    { word: 'error', accuracyScore: 71, errorType: 'Mispronunciation', offsetMs: 120, durationMs: 340,
+      expectedIpa: 'ɛrɚ', heardIpa: 'ɛlɚ',
+      syllables: [],
+      phonemes: [{ phoneme: 'r', accuracyScore: 48, offsetMs: 200, durationMs: 80, nbestPhonemes: [{ phoneme: 'l', score: 74 }] }],
     },
-    { word: 'agree', accuracyScore: 93, errorType: 'None', offsetMs: 560, durationMs: 360, syllables: [], phonemes: [] },
-    { word: 'with', accuracyScore: 58, errorType: 'Mispronunciation', offsetMs: 930, durationMs: 210, syllables: [], phonemes: [{ phoneme: 'ð', accuracyScore: 44, offsetMs: 1020, durationMs: 80, nbestPhonemes: [{ phoneme: 'z', score: 77 }, { phoneme: 'ð', score: 44 }] }] },
-    { word: 'your', accuracyScore: 89, errorType: 'None', offsetMs: 1150, durationMs: 200, syllables: [], phonemes: [] },
-    { word: 'approach', accuracyScore: 96, errorType: 'None', offsetMs: 1360, durationMs: 520, syllables: [], phonemes: [] },
+    { word: 'message', accuracyScore: 90, errorType: 'None', offsetMs: 480, durationMs: 380, syllables: [], phonemes: [] },
+    { word: 'clear', accuracyScore: 58, errorType: 'Mispronunciation', offsetMs: 890, durationMs: 280, expectedIpa: 'klɪr', heardIpa: 'kɪr', syllables: [], phonemes: [] },
+    { word: 'enough', accuracyScore: 88, errorType: 'None', offsetMs: 1200, durationMs: 320, syllables: [], phonemes: [] },
   ],
 }
 
@@ -115,17 +135,17 @@ const t = (key, params) => formatMessage(dict[key] ?? key, params)
 
 function App() {
   const mode = window.__VIEW__ || 'practice'
-  const [inputMode, setInputMode] = useState(window.__INPUT__ || 'voice')
+  const [inputMode, setInputMode] = useState(window.__INPUT__ || 'text')
   const [model, setModel] = useState({ provider: 'deepseek-account', model: 'deepseek-chat', reasoningEffort: 'high' })
   const [polishOpen, setPolishOpen] = useState(window.__EXPAND__ === true)
   const [pronOpen, setPronOpen] = useState(window.__EXPAND__ === true)
 
   if (mode === 'settings') {
-    return React.createElement('div', { style: { padding: 20, maxWidth: 740, margin: '0 auto' } },
+    return React.createElement('div', { style: { padding: 20, maxWidth: 780, margin: '0 auto' } },
       React.createElement(SettingsSection, { t, lang: window.__LANG__ === 'en' ? 'en' : 'zh' }))
   }
 
-  return React.createElement('div', { className: 'll-root', style: { maxWidth: 420, margin: '0 auto', minHeight: '100vh' } },
+  return React.createElement('div', { className: 'll-root', style: { maxWidth: 440, margin: '0 auto', minHeight: '100vh' } },
     React.createElement('div', { className: 'll-toolbar' },
       React.createElement('div', { className: 'll-segmented', 'data-mode': inputMode },
         React.createElement('span', { className: 'll-segmented-thumb' }),
@@ -139,18 +159,33 @@ function App() {
           React.createElement(SettingsIcon, { size: 16 })))),
     React.createElement('div', { className: 'll-stage-card', 'data-recording': window.__RECORDING__ ? 'true' : 'false' },
       inputMode === 'text'
-        ? React.createElement(TextComposer, { value: samplePolish.originalText, onChange: () => {}, onSubmit: () => {}, busy: false, t })
+        ? React.createElement(TextComposer, {
+            value: sampleTranslate.originalText,
+            onChange: () => {},
+            onSubmit: () => {},
+            busy: false,
+            sourceLanguage: 'auto',
+            targetLanguage: 'en-US',
+            targetLevel: 'B1',
+            onQuickTargetChange: () => {},
+            t,
+          })
         : React.createElement(VoiceControl, { recording: Boolean(window.__RECORDING__), busy: false, elapsedSec: 12, maxDurationSec: 60, amplitude: 0.65, onToggle: () => {}, onCancel: () => {}, t })),
     React.createElement('div', { className: 'll-notice', 'data-tone': 'good' },
       React.createElement('span', null, t('status.insertedAppend')),
       React.createElement('button', { type: 'button', className: 'll-btn ll-btn-sm' }, t('action.undo'))),
-    React.createElement(PolishReportCard, { result: samplePolish, open: polishOpen, onToggle: () => setPolishOpen(o => !o), onCopy: () => {}, onInsert: () => {}, t }),
+    React.createElement(PolishReportCard, { result: sampleTranslate, open: polishOpen, onToggle: () => setPolishOpen(o => !o), onCopy: () => {}, onInsert: () => {}, t }),
     React.createElement(PronunciationReport, { result: samplePron, open: pronOpen, onToggle: () => setPronOpen(o => !o), t }),
     React.createElement(ShadowingCard, {
-      polishedText: samplePolish.polishedText, originalText: samplePolish.originalText,
-      config: DEFAULT_CONFIG, azureConfigured: true,
-      attempts: [{ id: 'a1', result: { ...samplePron, pronScore: 89, accuracyScore: 91, fluencyScore: 87, prosodyScore: 85 }, deltaPronScore: 5 }],
-      onAssessAudio: async () => {}, busy: false, t,
+      polishedText: sampleTranslate.polishedText,
+      originalText: sampleTranslate.originalText,
+      config: DEFAULT_CONFIG,
+      assessReady: true,
+      remoteTtsReady: true,
+      attempts: [{ id: 'a1', result: { ...samplePron, pronScore: 86, accuracyScore: 88, fluencyScore: 84, prosodyScore: 82, reliable: true }, deltaPronScore: 10 }],
+      onAssessAudio: async () => {},
+      busy: false,
+      t,
     }),
   )
 }
@@ -199,8 +234,11 @@ const makeHtml = (theme, opts) => `<!doctype html>
   window.__VIEW__ = ${JSON.stringify(opts.view)};
   window.__EXPAND__ = ${JSON.stringify(Boolean(opts.expand))};
   window.__RECORDING__ = ${JSON.stringify(Boolean(opts.recording))};
-  window.__INPUT__ = ${JSON.stringify(opts.input || 'voice')};
+  window.__INPUT__ = ${JSON.stringify(opts.input || 'text')};
   window.__LANG__ = ${JSON.stringify(opts.lang || 'zh')};
+  window.__PROVIDER__ = ${JSON.stringify(opts.provider || 'azure')};
+  window.__PRON_PROVIDER__ = ${JSON.stringify(opts.pronProvider || 'openpronounce-distilled')};
+  window.__UNRELIABLE__ = ${JSON.stringify(Boolean(opts.unreliable))};
 </script>
 <script>${bundle.outputFiles[0].text}</script>
 </body>
@@ -209,11 +247,11 @@ const makeHtml = (theme, opts) => `<!doctype html>
 const browser = await chromium.launch()
 const errors = []
 const cases = [
-  { file: 'practice-desktop-light.png', theme: 'light', viewport: { width: 460, height: 860 }, view: 'practice', expand: false, recording: false },
-  { file: 'practice-desktop-dark-expanded.png', theme: 'dark', viewport: { width: 460, height: 1200 }, view: 'practice', expand: true, recording: true },
-  { file: 'practice-mobile-light-text.png', theme: 'light', viewport: { width: 390, height: 844 }, view: 'practice', expand: true, input: 'text' },
-  { file: 'settings-azure-light.png', theme: 'light', viewport: { width: 780, height: 760 }, view: 'settings', tab: 'azure' },
-  { file: 'settings-prompt-dark.png', theme: 'dark', viewport: { width: 780, height: 760 }, view: 'settings', tab: 'prompt' },
+  { file: 'practice-translate-light.png', theme: 'light', viewport: { width: 460, height: 1120 }, view: 'practice', expand: true, input: 'text', unreliable: true },
+  { file: 'practice-translate-dark-popover.png', theme: 'dark', viewport: { width: 460, height: 920 }, view: 'practice', expand: false, input: 'text', openQuickTarget: true },
+  { file: 'settings-speech-openpronounce-light.png', theme: 'light', viewport: { width: 820, height: 980 }, view: 'settings', tab: 'speech', provider: 'openpronounce-distilled' },
+  { file: 'settings-speech-pronunciada-dark.png', theme: 'dark', viewport: { width: 820, height: 960 }, view: 'settings', tab: 'speech', provider: 'pronunciada' },
+  { file: 'settings-prompt-vars-light.png', theme: 'light', viewport: { width: 820, height: 980 }, view: 'settings', tab: 'prompt', openPreview: true },
   { file: 'settings-general-mobile-light.png', theme: 'light', viewport: { width: 390, height: 820 }, view: 'settings', tab: 'general' },
 ]
 
@@ -222,17 +260,22 @@ for (const c of cases) {
   page.on('pageerror', (err) => errors.push(`${c.file}: ${err.message}`))
   await page.setContent(makeHtml(c.theme, c), { waitUntil: 'load' })
   if (c.expand) {
-    const chip = page.locator('.ll-word-chip', { hasText: 'strongly' }).first()
+    const chip = page.locator('.ll-word-chip', { hasText: 'error' }).first()
     if (await chip.count()) await chip.click()
-    const phoneme = page.locator('.ll-phoneme-chip', { hasText: 'θ' }).first()
-    if (await phoneme.count()) await phoneme.click()
+  }
+  if (c.openQuickTarget) {
+    const pill = page.locator('.ll-target-pill').first()
+    if (await pill.count()) await pill.click()
   }
   if (c.view === 'settings' && c.tab === 'prompt') {
     await page.locator('.ll-tab-btn').nth(1).click()
+    if (c.openPreview) {
+      await page.locator('button', { hasText: '查看渲染后的 Prompt 预览' }).click()
+    }
   } else if (c.view === 'settings' && c.tab === 'general') {
     await page.locator('.ll-tab-btn').nth(2).click()
   }
-  await page.waitForTimeout(250)
+  await page.waitForTimeout(300)
   await page.screenshot({ path: join(outDir, c.file), fullPage: true })
   await page.close()
 }

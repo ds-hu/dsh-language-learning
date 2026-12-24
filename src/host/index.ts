@@ -5,17 +5,52 @@ import { createAzureSpeechRunner } from './azure-speech.ts'
 import { HostConfigStore, type ConfigEditorLike, type CredentialsServiceLike } from './config-store.ts'
 import { createRoutes, type ConnectionFetchRouteLike } from './http-routes.ts'
 import type { LlmServiceLike } from './polish-loop.ts'
+import { LocalServiceManager } from './service-manager.ts'
 
 export const inject = ['connection', 'llm', 'credentials']
 
 export const Config = z.object({
+  speechProvider: z
+    .union([z.const('azure'), z.const('openpronounce'), z.const('openpronounce-distilled'), z.const('pronunciada')])
+    .default(DEFAULT_CONFIG.speechProvider),
+  sttFallback: z
+    .union([z.const('none'), z.const('azure'), z.const('openpronounce'), z.const('openpronounce-distilled')])
+    .default(DEFAULT_CONFIG.sttFallback),
+  ttsProvider: z
+    .union([
+      z.const('auto'),
+      z.const('azure'),
+      z.const('openpronounce'),
+      z.const('openpronounce-distilled'),
+      z.const('browser'),
+    ])
+    .default(DEFAULT_CONFIG.ttsProvider),
+  ttsEnabled: z.boolean().default(DEFAULT_CONFIG.ttsEnabled),
+  ttsVoice: z.string().default(DEFAULT_CONFIG.ttsVoice),
   azureRegion: z.string().default(DEFAULT_CONFIG.azureRegion),
   azureEndpoint: z.string().default(DEFAULT_CONFIG.azureEndpoint),
   azureLanguage: z.string().default(DEFAULT_CONFIG.azureLanguage),
   enableProsody: z.boolean().default(DEFAULT_CONFIG.enableProsody),
   phonemeAlphabet: z.union([z.const('IPA'), z.const('SAPI')]).default(DEFAULT_CONFIG.phonemeAlphabet),
-  ttsEnabled: z.boolean().default(DEFAULT_CONFIG.ttsEnabled),
-  ttsVoice: z.string().default(DEFAULT_CONFIG.ttsVoice),
+  openPronounceUrl: z.string().default(DEFAULT_CONFIG.openPronounceUrl),
+  openPronounceTransport: z.union([z.const('http'), z.const('cli')]).default(DEFAULT_CONFIG.openPronounceTransport),
+  openPronounceCliPath: z.string().default(DEFAULT_CONFIG.openPronounceCliPath),
+  openPronounceDistilledUrl: z.string().default(DEFAULT_CONFIG.openPronounceDistilledUrl),
+  openPronounceDistilledTransport: z
+    .union([z.const('http'), z.const('cli')])
+    .default(DEFAULT_CONFIG.openPronounceDistilledTransport),
+  openPronounceDistilledModel: z.string().default(DEFAULT_CONFIG.openPronounceDistilledModel),
+  pronunciadaUrl: z.string().default(DEFAULT_CONFIG.pronunciadaUrl),
+  pronunciadaTransport: z.union([z.const('http'), z.const('cli')]).default(DEFAULT_CONFIG.pronunciadaTransport),
+  pronunciadaCliPath: z.string().default(DEFAULT_CONFIG.pronunciadaCliPath),
+  pronunciadaStrictness: z.number().min(0).max(1).default(DEFAULT_CONFIG.pronunciadaStrictness),
+  pronunciadaAllLanguages: z.boolean().default(DEFAULT_CONFIG.pronunciadaAllLanguages),
+  pythonPath: z.string().default(DEFAULT_CONFIG.pythonPath),
+  sourceLanguage: z.string().default(DEFAULT_CONFIG.sourceLanguage),
+  targetLanguage: z.string().default(DEFAULT_CONFIG.targetLanguage),
+  targetLevel: z
+    .union([z.const('A1'), z.const('A2'), z.const('B1'), z.const('B2'), z.const('C1'), z.const('C2')])
+    .default(DEFAULT_CONFIG.targetLevel),
   systemPrompt: z.string().default(DEFAULT_CONFIG.systemPrompt),
   defaultTone: z
     .union([z.const('natural'), z.const('concise'), z.const('casual'), z.const('formal')])
@@ -60,8 +95,14 @@ export function apply(ctx: HostContextLike, config: LanguageLearningConfig): voi
     getCredentials: () => ctx.credentials,
   })
 
+  const serviceManager = new LocalServiceManager({
+    getConfig: () => configStore.currentConfig(),
+  })
+
+  ctx.effect(() => () => { void serviceManager.stopAll() }, 'language-learning: managed services teardown')
+
   const azure = createAzureSpeechRunner()
-  const routes = createRoutes({ configStore, azure, llm: ctx.llm })
+  const routes = createRoutes({ configStore, azure, llm: ctx.llm, serviceManager })
 
   for (const route of routes) {
     ctx.effect(() => {
