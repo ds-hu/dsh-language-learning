@@ -6,6 +6,7 @@ import { synthesizeTts } from '../api.ts'
 import { AudioRecorder, RecordingError } from '../audio.ts'
 import { MicIcon, StopSquareIcon, VolumeIcon } from '../icons.tsx'
 import type { TranslateFn } from '../locales.ts'
+import { readStorage } from '../storage.ts'
 import { PronunciationReport } from './PronunciationReport.tsx'
 
 export interface ShadowingCardProps {
@@ -138,7 +139,7 @@ export function ShadowingCard({
     }
 
     stopTts()
-    const deviceId = typeof window !== 'undefined' ? window.localStorage.getItem('dsh.language-learning.micId') ?? '' : ''
+    const deviceId = readStorage('dsh.language-learning.micId') ?? ''
     const recorder = new AudioRecorder(deviceId)
     recorderRef.current = recorder
     try {

@@ -773,7 +773,7 @@ export const PLUGIN_STYLES = `
   font-weight: 600;
   color: var(--dsw-alias-label-tertiary);
   letter-spacing: 0.03em;
-  margin-top: 6px;
+  margin-top: 10px;
 }
 
 .ll-diff-box {

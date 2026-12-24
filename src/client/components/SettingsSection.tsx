@@ -25,6 +25,7 @@ import {
   testAzureConnection,
 } from '../api.ts'
 import type { TranslateFn } from '../locales.ts'
+import { readStorage, removeStorage, writeStorage } from '../storage.ts'
 
 export interface SettingsSectionProps {
   t: TranslateFn
@@ -48,9 +49,7 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
   const [saveError, setSaveError] = useState('')
   const [resetHint, setResetHint] = useState(false)
   const [mics, setMics] = useState<Array<{ deviceId: string; label: string }>>([])
-  const [micId, setMicId] = useState(() =>
-    typeof window !== 'undefined' ? window.localStorage.getItem(MIC_STORAGE_KEY) ?? '' : '',
-  )
+  const [micId, setMicId] = useState(() => readStorage(MIC_STORAGE_KEY) ?? '')
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -511,10 +510,8 @@ export function SettingsSection({ t, lang = 'zh' }: SettingsSectionProps) {
                 value={micId}
                 onChange={(e) => {
                   setMicId(e.target.value)
-                  if (typeof window !== 'undefined') {
-                    if (e.target.value) window.localStorage.setItem(MIC_STORAGE_KEY, e.target.value)
-                    else window.localStorage.removeItem(MIC_STORAGE_KEY)
-                  }
+                  if (e.target.value) writeStorage(MIC_STORAGE_KEY, e.target.value)
+                  else removeStorage(MIC_STORAGE_KEY)
                 }}
               >
                 <option value="">{t('settings.general.micDefault')}</option>

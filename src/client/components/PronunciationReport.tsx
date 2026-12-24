@@ -123,7 +123,6 @@ export function PronunciationReport({
     void audio.play().catch(() => setPlaying(false))
   }
 
-  const overallBand = scoreBand(result.pronScore)
   const selectedWord = selectedWordIdx !== null ? result.words[selectedWordIdx] : undefined
   const selectedPhoneme = selectedWord && selectedPhonemeIdx !== null
     ? selectedWord.phonemes[selectedPhonemeIdx]
@@ -137,20 +136,15 @@ export function PronunciationReport({
     <CollapsibleCard
       open={open}
       onToggle={onToggle}
-      icon={<ScoreRing score={result.pronScore} size={34} stroke={4} />}
+      icon={<ScoreRing score={result.pronScore} size={36} stroke={4} />}
       title={title ?? t('report.pronTitle')}
       subtitle={`${result.isScripted ? t('report.pronScripted') : t('report.pronUnscripted')} · ${t('report.pronAccuracy')} ${Math.round(result.accuracyScore)} · ${t('report.pronFluency')} ${Math.round(result.fluencyScore)}`}
       badges={
-        <>
-          {deltaLabel ? (
-            <span className="ll-pill" data-band={deltaPronScore! > 0 ? 'good' : 'poor'}>
-              {deltaLabel}
-            </span>
-          ) : null}
-          <span className="ll-pill" data-band={overallBand}>
-            {Math.round(result.pronScore)}
+        deltaLabel ? (
+          <span className="ll-pill" data-band={deltaPronScore! > 0 ? 'good' : 'poor'}>
+            {deltaLabel}
           </span>
-        </>
+        ) : undefined
       }
     >
       <div className="ll-pron-exec">

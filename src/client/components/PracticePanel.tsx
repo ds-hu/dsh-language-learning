@@ -14,6 +14,7 @@ import { AudioRecorder, RecordingError } from '../audio.ts'
 import { CopyIcon, KeyboardIcon, MicIcon, SettingsIcon, UndoIcon } from '../icons.tsx'
 import type { TranslateFn } from '../locales.ts'
 import type { ClientModelCatalog } from '../model-catalog.ts'
+import { readStorage, writeStorage } from '../storage.ts'
 import { ModelPicker } from './ModelPicker.tsx'
 import { PolishReportCard } from './PolishReportCard.tsx'
 import { PronunciationReport } from './PronunciationReport.tsx'
@@ -38,15 +39,13 @@ const MODEL_STORAGE_KEY = 'dsh.language-learning.lastModel.v1'
 const MIC_STORAGE_KEY = 'dsh.language-learning.micId'
 
 function loadStoredMode(): InputMode {
-  if (typeof window === 'undefined') return 'voice'
-  const saved = window.localStorage.getItem(MODE_STORAGE_KEY)
+  const saved = readStorage(MODE_STORAGE_KEY)
   return saved === 'text' ? 'text' : 'voice'
 }
 
 function loadStoredModel(): ModelRef | null {
-  if (typeof window === 'undefined') return null
   try {
-    const raw = window.localStorage.getItem(MODEL_STORAGE_KEY)
+    const raw = readStorage(MODEL_STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<ModelRef>
     if (typeof parsed.provider === 'string' && typeof parsed.model === 'string') {
@@ -144,16 +143,12 @@ export function PracticePanel({
   const switchMode = (next: InputMode): void => {
     setMode(next)
     setErrorMsg(null)
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(MODE_STORAGE_KEY, next)
-    }
+    writeStorage(MODE_STORAGE_KEY, next)
   }
 
   const handleModelChange = useCallback((next: ModelRef): void => {
     setModel(next)
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(next))
-    }
+    writeStorage(MODEL_STORAGE_KEY, JSON.stringify(next))
   }, [])
 
   const trackBlobUrl = (blob: Blob): string => {
@@ -265,7 +260,7 @@ export function PracticePanel({
   const startVoice = async (): Promise<void> => {
     setErrorMsg(null)
     setInsertNotice(null)
-    const deviceId = typeof window !== 'undefined' ? window.localStorage.getItem(MIC_STORAGE_KEY) ?? '' : ''
+    const deviceId = readStorage(MIC_STORAGE_KEY) ?? ''
     const recorder = new AudioRecorder(deviceId)
     recorderRef.current = recorder
     try {
