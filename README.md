@@ -2,7 +2,7 @@
 
 [中文说明](README.zh.md)
 
-Language learning plugin for **DeepSeek Harness (`0.3.0-rc.4+`)**, focused on grammar, vocabulary, writing, speaking, and listening.
+Language learning plugin for **DeepSeek Harness (`0.4.0-rc.1+`)**, focused on grammar, vocabulary, writing, speaking, and listening.
 
 ## Features
 

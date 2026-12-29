@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { PLUGIN_ID } from '../shared/defaults.ts'
 import { PracticePanel, type InputActionsLike } from './components/PracticePanel.tsx'
 import { SettingsSection } from './components/SettingsSection.tsx'
+import { createSettingsOpener, resolveUiLanguage } from './dsh-faces.ts'
 import { PracticeGuideIcon, TabGlyphIcon, WaveBadgeIcon } from './icons.tsx'
 import { en, formatMessage, zh, type TranslateFn } from './locales.ts'
 import { ClientModelCatalog } from './model-catalog.ts'
@@ -17,7 +18,7 @@ interface ClientContextLike {
   locale: {
     register(ns: string, dicts: Record<string, Record<string, string>>): () => void
     bind(ns: string): (key: string, params?: Record<string, string | number>) => string
-    language?: string
+    getLocale(): { active: string }
   }
   slots: {
     inject(slotName: string, fn: () => () => void): () => void
@@ -40,7 +41,7 @@ interface ClientContextLike {
   effect(fn: () => () => void, label?: string): () => void
 }
 
-export const inject = ['slots', 'locale', 'sidebarRightTabs', 'remote', 'remote.models']
+export const inject = ['slots', 'locale', 'sidebarRightTabs', 'remote', 'remote:models']
 
 function makeTranslator(bound: (key: string, params?: Record<string, string | number>) => string): TranslateFn {
   return (key, params) => {
@@ -98,12 +99,6 @@ export function apply(ctx: ClientContextLike): void {
     }
   }, 'language-learning: model catalog invalidation')
 
-  const openSettings = (): void => {
-    const nav = ctx.get('settings') as { open?: (sectionId?: string) => void; openSettings?: (sectionId?: string) => void } | undefined
-    if (nav?.openSettings) nav.openSettings(SETTINGS_ID)
-    else if (nav?.open) nav.open(SETTINGS_ID)
-  }
-
   // Register right-sidebar tab type alongside Workspace files, New terminal, and Browser.
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: TAB_ID,
@@ -128,8 +123,10 @@ export function apply(ctx: ClientContextLike): void {
     const currentDraft = props.useInput ? props.useInput(s => s.draft) : ''
     const latestDraftRef = useRef(currentDraft)
     latestDraftRef.current = currentDraft
-    const hasSettingsNav = Boolean(ctx.get('settings') || ctx.get('uiSettings'))
-    const lang = (ctx.locale.language ?? 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'
+    // The Settings dialog owns navigation: resolve its face per render so a
+    // composition without the shell hides the shortcut instead of drawing a dead button.
+    const openSettings = createSettingsOpener(key => ctx.get(key), SETTINGS_ID)
+    const lang = resolveUiLanguage(ctx.locale.getLocale().active)
     return (
       <PracticePanel
         catalog={catalog}
@@ -137,7 +134,7 @@ export function apply(ctx: ClientContextLike): void {
         lang={lang}
         inputActions={props.inputActions}
         readDraft={() => latestDraftRef.current}
-        openSettings={hasSettingsNav ? openSettings : undefined}
+        openSettings={openSettings}
       />
     )
   }
@@ -152,7 +149,7 @@ export function apply(ctx: ClientContextLike): void {
   }
 
   function LanguageSettingsView() {
-    const lang = (ctx.locale.language ?? 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'
+    const lang = resolveUiLanguage(ctx.locale.getLocale().active)
     return <SettingsSection t={t} lang={lang} />
   }
 
